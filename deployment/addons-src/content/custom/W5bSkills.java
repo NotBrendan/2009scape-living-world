@@ -116,6 +116,7 @@ final class W5bSkills {
         if (!on || key == null) return null;
         if (key.equals("stall_baker")) return BAKER_LOOT.clone();
         if (key.equals("stall_silk")) return SILK_LOOT.clone();
+        if (W43Thieve.ON) return W43Thieve.products(true, key); // w43-thieve (-Dbots.thieve.ladder, reached only with bots.thieve.stalls on): the fur, silver and gem stalls
         return null;
     }
     /** A seat is free while fewer than the cap of bots steal from the market stalls. */
@@ -202,6 +203,11 @@ final class W5bSkills {
      * Strength up to Attack + 10 (Defence only when 15+ behind). Tank: Defence up to Attack. Balanced: the plan (or the old rule).
      */
     static String stance(boolean plan, boolean bias, int build, int att, int str, int def, boolean coin) {
+        String st = stance0(plan, bias, build, att, str, def, coin);
+        return DEF_CATCH && (plan || bias) ? W181DefCatch.apply(st, bias, build, att, def) : st; // w181 (-Dbots.stance.defCatch): a balanced bot catches Defence up at a smaller gap
+    }
+    static final boolean DEF_CATCH = flag("bots.stance.defCatch"); // w181: the rule and its counters live in W181DefCatch (loaded only with the flag on)
+    static String stance0(boolean plan, boolean bias, int build, int att, int str, int def, boolean coin) {
         if (bias && build == BUILD_STRENGTH) {
             if (def < att - 15) return "defence";
             if (str < att + 10) return "strength";

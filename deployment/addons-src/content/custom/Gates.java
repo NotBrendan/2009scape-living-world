@@ -255,10 +255,10 @@ public final class Gates implements StartupListener {
         g("edgeville-hill-giants", "the Edgeville dungeon hill giants", "key", 3096, 9824, 3125, 9852, item(983, "a brass key")); // batch 26 fix 4: behind the brass key door; bots climbed down and stalled at the landing 3096,9867 (33 rescues/24 h). TestB26: the 11 hill giants spawn at 3102-3119, 9829-9846
         g("taverley-blue-dragons", "the Taverley blue dragons", "key", 2890, 9785, 2945, 9815, any(item(1590, "a dusty key"), skill(Skills.AGILITY, 70, "Agility")));
         if (Boolean.getBoolean("nav.p73Fix")) g("taverley-black-demons", "the Taverley black demons", "key", 2850, 9765, 2880, 9792, item(1590, "a dusty key")); // P73 B3: the black demons (HuntMap 2866,9780) lie past the blue dragons' key gate or the pipe, west of the box above; the dusty key only (the walker never takes the pipe: pair 1 had 70-Agility bots stuck there too). Bots without it walked from the ladder (2884,9797) into the wall at 2881,9794 (19 live rescues / 2 days)
-        if (W6Slayer.ON) g("taverley-hellhounds", "the Taverley hellhounds", "key", W6Slayer.HELL_X0, W6Slayer.HELL_Y0, W6Slayer.HELL_X1, W6Slayer.HELL_Y1, item(1590, "a dusty key")); // W6 (-Dbots.slayer.vannakaHunts): offline clipping BFS, the hellhounds (2851-2871, 9819-9853) are reached only through the dusty-key gate
+        if (Boolean.getBoolean("bots.slayer.vannakaHunts") && W6Slayer.ON) g("taverley-hellhounds", "the Taverley hellhounds", "key", W6Slayer.HELL_X0, W6Slayer.HELL_Y0, W6Slayer.HELL_X1, W6Slayer.HELL_Y1, item(1590, "a dusty key")); // W6 (-Dbots.slayer.vannakaHunts): offline clipping BFS, the hellhounds (2851-2871, 9819-9853) are reached only through the dusty-key gate
         g("shantay-desert", "the desert past the Shantay Pass", "toll", 3140, 2830, 3520, 3114, all(coins(5), water())); // combat review 10-23 #9: and water for the heat
-        if (RcRun.ON) for (RcRun.Route r : RcRun.ROUTES) { if (!r.w6) continue; int[] b = r.room(); g("rc-" + r.name + "-altar", "the " + r.name + " altar", "item", b[0], b[1], b[2], b[3], rcRuins(r.talisman, r.tiara, r.name)); } // W6 altarLoop: the altar rooms behind the mysterious ruins (engine: Rune Mysteries, then the talisman used or the tiara worn)
-        if (RcRun.LOOP2 || RcRuns.ON) for (RcRun.Route r : RcRun.ROUTES) if (RcRun.gateNew(r, RcRun.ON, RcRun.LOOP2, RcRun.SECOND, RcRuns.ON, RcRuns.ALTARS)) { int[] b = r.room(); g("rc-" + r.name + "-altar", "the " + r.name + " altar", "item", b[0], b[1], b[2], b[3], rcRuins(r.talisman, r.tiara, r.name)); } // W8: the rooms of altarLoop2's second route and the rc.runs altars (flags off: none)
+        if (Boolean.getBoolean("artisans.altarLoop") && RcRun.ON) for (RcRun.Route r : RcRun.ROUTES) { if (!r.w6) continue; int[] b = r.room(); g("rc-" + r.name + "-altar", "the " + r.name + " altar", "item", b[0], b[1], b[2], b[3], rcRuins(r.talisman, r.tiara, r.name)); } // W6 altarLoop: the altar rooms behind the mysterious ruins (engine: Rune Mysteries, then the talisman used or the tiara worn)
+        if (Boolean.getBoolean("artisans.altarLoop2") && RcRun.LOOP2 || Boolean.getBoolean("bots.rc.runs") && RcRuns.ON) for (RcRun.Route r : RcRun.ROUTES) if (RcRun.gateNew(r, RcRun.ON, RcRun.LOOP2, RcRun.SECOND, RcRuns.ON, RcRuns.ALTARS)) { int[] b = r.room(); g("rc-" + r.name + "-altar", "the " + r.name + " altar", "item", b[0], b[1], b[2], b[3], rcRuins(r.talisman, r.tiara, r.name)); } // W8: the rooms of altarLoop2's second route and the rc.runs altars (flags off: none)
         for (Gate gt : GATES) {
             if ((gt.x1 - gt.x0) * (gt.y1 - gt.y0) > 600 * 600) continue;
             for (int cx = gt.x0 / RouteMap.CELL; cx <= gt.x1 / RouteMap.CELL; cx++) for (int cy = gt.y0 / RouteMap.CELL; cy <= gt.y1 / RouteMap.CELL; cy++)
@@ -671,7 +671,7 @@ public final class Gates implements StartupListener {
         File f = file();
         if (!f.exists()) return;
         try {
-            JSONObject root = (JSONObject) new JSONParser().parse(new FileReader(f));
+            JSONObject root = (JSONObject) (W54Fix.PERSIST ? W54Fix.parseJson(new JSONParser(), f) : new JSONParser().parse(new FileReader(f))) /* w54 G16 (-Dbots.fix.persist) */;
             JSONArray scs = (JSONArray) root.get("shortcuts");
             if (scs != null) for (Object o : scs) {
                 JSONObject j = (JSONObject) o; Shortcut s = new Shortcut();

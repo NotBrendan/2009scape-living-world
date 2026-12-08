@@ -64,7 +64,9 @@ public final class TestP53Prayer {
         boolean w3 = plan > 0 && src.indexOf("if (!PrayerRun.ON ||", plan) == src.indexOf("if (", plan);
         int setters = 0, from = 0; while ((from = src.indexOf("bone = 1;", from)) >= 0) { setters++; from++; }
         boolean w4 = setters == 1 && src.indexOf("bone = 1;") > plan;
-        boolean w5 = src.contains("mill = 0; bone = 0;") && src.contains("brain.bone = 0;");
+        int rs = src.indexOf("shopAt = null; pendingJob = null; mill = 0;"), rsEnd = rs < 0 ? -1 : src.indexOf("\n", rs); // w53: the death reset line grew a BRAIN_FIX1 block between mill and bone
+        String resetLine = rs >= 0 && rsEnd > rs ? src.substring(rs, rsEnd) : "";
+        boolean w5 = resetLine.contains(" bone = 0;") && resetLine.indexOf(" bone = 0;") > resetLine.indexOf("mill = 0;") && src.contains("brain.bone = 0;");
         check("W wiring: trip-end hook after plank run " + w1 + ", dispatch next to mill " + w2 + ", planBoneRun guarded by ON first " + w3
                 + ", bone set only in planBoneRun (" + setters + ") " + w4 + ", death + logOut reset " + w5, w1 && w2 && w3 && w4 && w5);
 
@@ -77,13 +79,13 @@ public final class TestP53Prayer {
                 int ln = 0;
                 for (String line : Files.readAllLines(f, StandardCharsets.UTF_8)) {
                     ln++;
-                    if (!millTest.matcher(line).find() || line.contains("{ millTick(now); return; }")) continue;
+                    if (!millTest.matcher(line).find() || line.contains("{ millTick(now); return; }") || line.contains("void errandsRescued() {")) continue; // w53: errandsRescued is a Watchdog reset, not a busy check (the bone run ends via boneRescued, P69 #10)
                     tests++;
                     if (!line.contains("bone")) miss.append(' ').append(f.getFileName()).append(':').append(ln);
                 }
             }
         }
-        check("F1 busy states naming mill also name bone: " + tests + " lines, missing [" + miss.toString().trim() + "]", tests >= 10 && miss.length() == 0);
+        check("F1 busy states naming mill also name bone: " + tests + " lines, missing [" + miss.toString().trim() + "]", tests >= 7 && miss.length() == 0); // w53: floor = the 7 real sites on train-86 (BRAIN_FIX1 folded older ones into errand())
 
         // F3/F4 wiring: boneTick waits on the bury lock, stops when attacked, has no half-keep; planBoneRun refuses in combat
         int tick = src.indexOf("void boneTick(long now) {"), tickEnd = src.indexOf("void endBone(", tick);
@@ -108,7 +110,9 @@ public final class TestP53Prayer {
         // P69 (flaw hunt 11-14): #11 busy checks, #14 a failed add after paying banks the bones, #10 Watchdog rescue ends the bone run
         int planEnd = src.indexOf("void boneTick(long now) {", plan);
         String pb = plan > 0 && planEnd > plan ? src.substring(plan, planEnd) : "";
-        boolean p11 = pb.contains("runner != null || companion != null || QuestRunner.active(bot)) return PrayerRun.skip(PrayerRun.R_BUSY, now);");
+        int bz = src.indexOf("boolean busy() { return "), bzEnd = bz < 0 ? -1 : src.indexOf("}", bz); // w53: planBoneRun now calls busy(); busy() must still name runner, companion and the quest
+        String busyBody = bz >= 0 && bzEnd > bz ? src.substring(bz, bzEnd) : "";
+        boolean p11 = pb.contains("if (busy()) return PrayerRun.skip(PrayerRun.R_BUSY, now);") && busyBody.contains("runner != null") && busyBody.contains("companion != null") && busyBody.contains("QuestRunner.active(bot)");
         boolean p14 = pb.contains("if (!bot.getInventory().add(new Item(id, got))) { bot.getBank().add(new Item(id, got));") && !pb.contains("bot.getInventory().add(new Item(id, got)); // free slots");
         String wd = new String(Files.readAllBytes(dir.resolve("Watchdog.java")), StandardCharsets.UTF_8);
         int resc = wd.indexOf("static void rescue(Player p,"), tele = wd.indexOf("Location bank = nearestBank(at, p);", resc);

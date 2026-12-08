@@ -49,13 +49,18 @@ public final class TestEcon1 implements StartupListener {
     static void wired() {
         final long H = 3_600_000L, MIN = 60_000L, real = System.currentTimeMillis(), CAP = Ledger.CLERK_DAILY_CAP;
         final String today = new java.text.SimpleDateFormat("yyyyMMdd").format(new java.util.Date());
-        if (Ledger.BAND_TOP != 350_000 || Ledger.BAND_MID != 300_000 || Ledger.EXPORT_ROUND_MAX != 30_000 || Ledger.BAND_ROUND_MAX != 60_000 || Ledger.EXPORT_PCT != 50 || Ledger.BAND_FLEET != 102 || Ledger.CLERK_FIX2 || !Ledger.QUEUES.isEmpty()) { log("wired checks skipped: non-default band settings or a loaded ledger"); return; }
+        if (Ledger.BAND_TOP != 350_000 || Ledger.BAND_MID != 300_000 || Ledger.EXPORT_ROUND_MAX != 30_000 || Ledger.BAND_ROUND_MAX != 60_000 || Ledger.EXPORT_PCT != 50 || Ledger.BAND_FLEET != 102 || !Ledger.QUEUES.isEmpty()) { /* w53: CLERK_FIX2 no longer skips; expectations branch on it below */ log("wired checks skipped: non-default band settings or a loaded ledger"); return; }
         final boolean g0 = Ledger.CLERK_BOOT_GRACE, w0 = Ledger.CLERK_WEALTH_LIVE, b0 = Ledger.CLERK_BAND_BUDGET, x0 = Ledger.EXPORT_PAY;
         final long boot0 = Ledger.bootAt, last0 = Ledger.fairLastRound, paid0 = Ledger.clerkPaidToday; final String day0 = Ledger.clerkDay;
         final int A = 990_001, B = 990_002, C = 990_003;
         for (int id = A; id <= A + 8; id++) MarketBrain.VALUE_CACHE.put(id, new long[]{100, real}); // guide 100 gp: export pays 50 a unit, the clerk 60
         Ledger.TEST_STOCK = (id, n) -> n;
         try {
+            // w53 (G11): both clerk.fix2 arms run the wired checks. The clerk prices lots with Ledger.price: botRef under fix2, value off.
+            // With these seeded lots both give 100, so every wired expectation below holds in both arms (the fix2-only branch at
+            // Ledger.clerkBuy, a refused Wallet.credit kept as owed, needs an online player and is not reachable headless).
+            eq("wired: arm clerk.fix2=" + Ledger.CLERK_FIX2 + ", the clerk prices by " + (Ledger.CLERK_FIX2 ? "botRef" : "value"), Ledger.price(A), Ledger.CLERK_FIX2 ? MarketBrain.botRef(A) : MarketBrain.value(A));
+            eq("wired: both arms price the seeded lot at 100", Ledger.price(A), 100);
             // 1. export pay inside the round budget and the day cap
             reset(today, 0); Ledger.EXPORT_PAY = true; Ledger.bootAt = real;
             lot(A, "ta", 1000, real - H);
@@ -79,7 +84,7 @@ public final class TestEcon1 implements StartupListener {
             eq("wired: first trim of the day is paid", Ledger.trimPaid(A, 10), 500);
             reset("20000101", 77);
             Ledger.econRoundStart(new long[]{250_000, 102});
-            check("wired: both flags off, econRoundStart is a no-op", "20000101".equals(Ledger.clerkDay) && Ledger.clerkPaidToday == 77 && Ledger.econTotal == -1);
+            check("wired: both flags off, econRoundStart is a no-op (w77: not with clerk.sinkRoute, which reads the total)", Ledger.routeOn() || "20000101".equals(Ledger.clerkDay) && Ledger.clerkPaidToday == 77 && Ledger.econTotal == -1);
             Ledger.clerkRound(real);
             check("wired: clerkRound rolls the day over itself", today.equals(Ledger.clerkDay) && Ledger.clerkPaidToday == 0);
             // 3. boot grace, the first round after it, the persisted day cap
@@ -122,7 +127,8 @@ public final class TestEcon1 implements StartupListener {
             eq("band: export pay first", Ledger.trimPaid(A, 50), 2_500);
             Ledger.clerkRound(real);
             long paid = 0; for (int i = 0; i < 5; i++) paid += owed("tc" + i);
-            eq("band: budget 22,500 less 2,500 export, lots cut to fit", paid, 19_980); eq("band: day total", Ledger.clerkPaidToday, 22_480); eq("band: daily cap follows the fleet", Ledger.dailyCap(), 720_000);
+            if (Ledger.BAND_DIV == 2 && Ledger.BAND_DAY_ROUNDS == 12) { eq("band: budget 22,500 less 2,500 export, lots cut to fit", paid, 19_980); eq("band: day total", Ledger.clerkPaidToday, 22_480); eq("band: daily cap follows the fleet", Ledger.dailyCap(), 720_000); }
+            else System.out.println("[TestEcon1] skip band default-knob totals (clerk.bandDiv=" + Ledger.BAND_DIV + " clerk.bandDayRounds=" + Ledger.BAND_DAY_ROUNDS + " set on the launch line)");
             reset(today, 0); Ledger.CLERK_BAND_BUDGET = true; lot(C, "tc0", 100, real - 25 * H);
             Ledger.econRoundStart(new long[]{300_000, 102});
             check("band: fleet at the middle, nothing bought", Ledger.clerkRound(real) == null && qty(C) == 100 && owed("tc0") == 0);

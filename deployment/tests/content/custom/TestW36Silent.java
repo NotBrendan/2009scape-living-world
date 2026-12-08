@@ -6,7 +6,7 @@ import java.nio.file.Paths;
 import java.util.regex.Pattern;
 
 /**
- * w36-silent2 (results/w36-silent2.md): -Dbots.farming.trees2fire, -Dbots.mine.guild2, -Dbots.fish.guild2, -Dbots.wc.share2,
+ * w36-silent2 (the test notes): -Dbots.farming.trees2fire, -Dbots.mine.guild2, -Dbots.fish.guild2, -Dbots.wc.share2,
  * all default off. Plain java (no world):
  *   java -cp "<build>;server.jar" content.custom.TestW36Silent <addons-src>/content/custom
  * Run it bare (flags off) and with the four -D flags set. The pure rules (W36Silent) are called; the wiring is read from the
@@ -125,7 +125,7 @@ public final class TestW36Silent {
         check("O3 every W36Silent use in AfkTasks is behind the flag", gated(at, "if (W36Silent.TREES2 && ", "try { final core.game.container.Container b36 = p.getBank(); int seed = b36 == null ? 0 : W36Silent.nestFor(true,") && count(at, "w36Nest(p)") == 1);
         check("O4 no RNG in the new rules", count(read(dir, "W36Silent.java"), "RNG.") == 0 && count(read(dir, "W36Silent.java"), "Random") == 0);
 
-        // ---------------------------------------------------------------- fire regexes (results/w36-silent2.md)
+        // ---------------------------------------------------------------- fire regexes (the test notes)
         check("R the fire regexes match the lines the code prints",
                 Pattern.compile("^\\[W36\\] nest .+ found an? .+ in a bird's nest \\(log haul \\d+").matcher("[W36] nest Bob found an acorn in a bird's nest (log haul 30, kept in the bank)").find()
                 && at.contains("\"[W36] nest \" + p.getUsername() + \" found \" + W36Silent.seedName(seed) + \" in a bird's nest (log haul \"")

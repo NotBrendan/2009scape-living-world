@@ -193,7 +193,8 @@ final class W8Polish {
         return -1;
     }
     /** How many: at most ENCH_MAX, the stock over the floor, the hour's room and a quarter of (coins - 300) at unitCost each. */
-    static int enchQty(int stock, int hourUsed, long coins, long unitCost) {
+    static int enchQty(int stock, int hourUsed, long coins, long unitCost) { return W190PoorCast.ench(stock, hourUsed, coins, unitCost); } // w190: flag off = enchQtyOld
+    static int enchQtyOld(int stock, int hourUsed, long coins, long unitCost) {
         long n = Math.min(ENCH_MAX, Math.min(stock - ENCH_STOCK_LEFT, ENCH_HOUR - hourUsed));
         n = Math.min(n, Math.max(0, coins - 300) / 4 / Math.max(1, unitCost));
         return (int) Math.max(0, n);
@@ -280,7 +281,7 @@ final class W8Polish {
         if (KIT_ABOVE_RUNE) b.append(" kitBuys=").append(kitBuys).append(" kitSpent=").append(kitSpent).append(" kitCapped=").append(kitCapped).append(" kitNoStock=").append(kitNoStock).append(" lowDefStance=").append(lowDefStance);
         if (AMULETS) b.append(" amuletBuys=").append(amuletBuys).append(" amuletNone=").append(amuletNone);
         if (RANGED_MELEE) b.append(" rangedTrips=").append(rangedTrips).append(" rangedBowBought=").append(rangedBowBought).append(" rangedNoKit=").append(rangedNoKit).append(" rangedBack=").append(rangedBack);
-        if (ENCHANT) b.append(" enchRuns=").append(enchRuns).append(" enchMade=").append(enchMade).append(" enchCapped=").append(enchCapped);
+        if (ENCHANT) b.append(" enchRuns=").append(enchRuns).append(" enchMade=").append(enchMade).append(" enchCapped=").append(enchCapped).append(W92EnchHeld.ON ? W92EnchHeld.tail() : ""); // w92 (-Dbots.magic.enchant.heldRunes): its counters only when on
         if (noRoom > 0 || unplacedN > 0) b.append(" noRoom=").append(noRoom).append(" unplaced=").append(unplacedN); // t63 fix 3 (silent while both are 0)
         if (SUMMON_HEAL) b.append(" healPlans=").append(healPlans).append(" healBought=").append(healBought).append(" healNoPouch=").append(healNoPouch).append(" healSummoned=").append(healSummonOk);
         if (TREES) b.append(" treePlans=").append(treePlans);

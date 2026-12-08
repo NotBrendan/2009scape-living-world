@@ -961,7 +961,7 @@ final class Bob {
         if (W8Polish.healTake(p.getInventory().getAmount(id), p.getInventory().freeSlots())) { // w21: not only within 10 tiles of a bank (9 in 10 trip starts are not: no bunyip was ever taken); like the trip's tool, the banked pouch comes out at the start
             if (p.getBank().getAmount(id) < 1) {
                 int price = Math.max(1, MarketBrain.checkPrice(id)); // w13d BUG-1 (-Dmarket.chargeCheck): consume charges chargePrice
-                if (MarketBrain.stockOf(id) > 0 && W8Polish.healAffordable(Ledger.Wallet.coins(p), price) && Ledger.consume(p, id, 1, "summoning") == 1) { p.getBank().add(new Item(id, 1)); W8Polish.healBought++; }
+                if (MarketBrain.stockOf(id) > 0 && W8Polish.healAffordable(Ledger.Wallet.coins(p), price) && Ledger.consume(p, id, 1, "summoning") == 1) { if (W51Coin.ADD_FAIL) W51Coin.place(p, id, 1, "heal pouch"); else p.getBank().add(new Item(id, 1)); W8Polish.healBought++; }
             }
             if (p.getBank().getAmount(id) > 0 && p.getBank().remove(new Item(id, 1)) && !p.getInventory().add(new Item(id, 1))) p.getBank().add(new Item(id, 1));
         }

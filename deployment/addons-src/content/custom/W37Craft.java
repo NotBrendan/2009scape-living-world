@@ -1,5 +1,7 @@
 package content.custom;
 
+import content.global.skill.crafting.armour.LeatherCrafting;
+import content.global.skill.crafting.armour.SoftCraftPulse;
 import content.global.skill.crafting.gem.GemCutPulse;
 import content.global.skill.crafting.gem.Gems;
 import content.global.skill.herblore.FinishedPotion;
@@ -16,7 +18,7 @@ import core.game.system.task.Pulse;
 import java.util.Locale;
 
 /**
- * w37-craft (results/w37-craft.md): two bank-side errands for ordinary adventurer bots, each behind its own default-OFF flag.
+ * w37-craft (the test notes): two bank-side errands for ordinary adventurer bots, each behind its own default-OFF flag.
  *
  *   -Dbots.craft.gems    Crafting 20+: uncut sapphires/emeralds/rubies/diamonds (own bank first, else bot stock) are cut with a
  *                        chisel by the engine's GemCutPulse (the pulse a player's chisel click starts). The cut gems go on
@@ -40,11 +42,11 @@ final class W37Craft {
 
     static final boolean GEMS = Boolean.getBoolean("bots.craft.gems");
     static final boolean POTIONS = Boolean.getBoolean("bots.herb.potions");
-    static final boolean ANY = GEMS || POTIONS;
+    static final boolean ANY = GEMS || POTIONS || W62Amulets.ON; // w62 (-Dbots.craft.amulets): W62Amulets' init reads system properties only
     static final boolean FAST = Boolean.getBoolean("traders.fast");
     static final long GAP_MS = Math.max(1, Integer.getInteger("bots.w37.gapMin", FAST ? 2 : 45)) * 60_000L;
     static final long RETRY_MS = Math.max(1, Integer.getInteger("bots.w37.retryMin", FAST ? 1 : 10)) * 60_000L;
-    static final int RUNS_HOUR = Math.max(1, Integer.getInteger("bots.w37.runsPerHour", 12));
+    static final int RUNS_HOUR = Boolean.getBoolean("bots.caps.seedOnly") ? Math.max(1, W54Fix.capInt("bots.w37.runsPerHour", 12)) : Math.max(1, Integer.getInteger("bots.w37.runsPerHour", 12)); // w54 F17b
     static final int MIN_N = 3, GEM_MAX = 14, POT_MAX = 13, STOCK_PCT = 50;
     static final long MIN_PURSE = 2_000, RUN_MS = 5 * 60_000L;
     static final int CHISEL = 1755, VIAL = 227, NEWT = 221, LIMP = 225, SNAPE = 231;
@@ -53,14 +55,14 @@ final class W37Craft {
     static final int[][] GEM_ROWS = {{1623, 1607, 20}, {1621, 1605, 27}, {1619, 1603, 34}, {1617, 1601, 43}};
     static final String[] GEM_NAMES = {"SAPPHIRE", "EMERALD", "RUBY", "DIAMOND"};
     /** {grimy, clean, clean level, unfinished, secondary, potion level, product, secondary sold in a shop (1/0)} */
-    static final int[][] POT_ROWS = {
+    static final int[][] POT_ROWS = W97HerbRows.rows(W97HerbRows.ON, new int[][]{ // w97 (-Dbots.herb.moreRows): restore, energy, defence appended when on
             {199, 249, 3, 91, NEWT, 3, 121, 1},     // attack
             {203, 253, 11, 95, LIMP, 12, 115, 0},   // strength
             {207, 257, 25, 99, SNAPE, 38, 139, 0},  // prayer
             {209, 259, 40, 101, NEWT, 45, 145, 1},  // super attack
-            {213, 263, 54, 105, LIMP, 55, 157, 0}}; // super strength
-    static final String[] UNF_NAMES = {"GUAM", "TARROMIN", "RANARR", "IRIT", "KWUARM"};
-    static final String[] FIN_NAMES = {"ATTACK_POTION", "STRENGTH_POTION", "PRAYER_POTION", "SUPER_ATTACK", "SUPER_STRENGTH"};
+            {213, 263, 54, 105, LIMP, 55, 157, 0}}); // super strength
+    static final String[] UNF_NAMES = W97HerbRows.names(W97HerbRows.ON, new String[]{"GUAM", "TARROMIN", "RANARR", "IRIT", "KWUARM"}, W97HerbRows.UNF);
+    static final String[] FIN_NAMES = W97HerbRows.names(W97HerbRows.ON, new String[]{"ATTACK_POTION", "STRENGTH_POTION", "PRAYER_POTION", "SUPER_ATTACK", "SUPER_STRENGTH"}, W97HerbRows.FIN);
 
     static volatile int gemRuns, gemsCut, gemsBought, gemSold, gemSkipLevel, gemSkipNone, gemSkipKit, gemSkipCap, gemGaveUp;
     static volatile int potRuns, potsMade, herbsBought, herbsCleaned, potSold, potSkipLevel, potSkipQuest, potSkipNone, potSkipCap, potGaveUp;
@@ -102,7 +104,7 @@ final class W37Craft {
     /** The best potion row: clean and mix levels met, min herbs and min secondaries to hand; highest potion level wins. */
     static int pickPotion(int level, int[] herbs, int[] secs, int min) {
         int best = -1;
-        for (int i = 0; i < POT_ROWS.length; i++) {
+        for (int i = 0; i < POT_ROWS.length && i < herbs.length && i < secs.length; i++) { // w97: a shorter array = those rows have none
             if (POT_ROWS[i][2] > level || POT_ROWS[i][5] > level || herbs[i] < min || secs[i] < min) continue;
             if (best < 0 || POT_ROWS[i][5] > POT_ROWS[best][5]) best = i;
         }
@@ -119,9 +121,10 @@ final class W37Craft {
     static String line() {
         return "[W37] on=[" + (GEMS ? "gems" : "") + (GEMS && POTIONS ? " " : "") + (POTIONS ? "potions" : "") + "] gemRuns=" + gemRuns + " gemsCut=" + gemsCut
                 + " gemsBought=" + gemsBought + " gemSold=" + gemSold + " gemSkip=level:" + gemSkipLevel + ",none:" + gemSkipNone + ",kit:" + gemSkipKit + ",cap:" + gemSkipCap
-                + " gemGaveUp=" + gemGaveUp + " potRuns=" + potRuns + " potsMade=" + potsMade + " herbsBought=" + herbsBought + " herbsCleaned=" + herbsCleaned + " potSold=" + potSold
-                + " potSkip=level:" + potSkipLevel + ",quest:" + potSkipQuest + ",none:" + potSkipNone + ",cap:" + potSkipCap + " potGaveUp=" + potGaveUp
-                + " skip=busy:" + skipBusy + ",notBank:" + skipNotBank + ",slots:" + skipSlots + ",poor:" + skipPoor + " shopBuys=" + shopBuys + " spent=" + spent;
+                + " gemGaveUp=" + gemGaveUp + (W93Leather.ON ? W93Leather.tail() : "") + " potRuns=" + potRuns + " potsMade=" + potsMade + " herbsBought=" + herbsBought + " herbsCleaned=" + herbsCleaned + " potSold=" + potSold
+                + " potSkip=level:" + potSkipLevel + ",quest:" + potSkipQuest + ",none:" + potSkipNone + ",cap:" + potSkipCap + (W191HerbFloor.ON ? W191HerbFloor.tail() : "") + " potGaveUp=" + potGaveUp + (W97HerbRows.ON ? W97HerbRows.tail(FIN_NAMES) : "") // w97 (-Dbots.herb.moreRows): off = the line is unchanged
+                + " skip=busy:" + skipBusy + ",notBank:" + skipNotBank + ",slots:" + skipSlots + ",poor:" + skipPoor + " shopBuys=" + shopBuys + " spent=" + spent
+                + (W90Clean.ON ? W90Clean.tail() : ""); // w90 (-Dbots.herb.cleanOwn): off = the line is unchanged
     }
 
     // ------------------------------------------------------------------ in world
@@ -130,7 +133,9 @@ final class W37Craft {
     static final class Run {
         int kind, row, n, step, left, stall, made0, bought;
         boolean unfDone, reserved; // review fix 2: reserved = the plan checked the whole batch against the purse, so the run buys skip the per-buy purse rule
+        long w52Budget, w52Purse; // w52 follow-up (-Dbots.craft.reserveFix): what the reserved run may still spend; purse before the last buy
         long start, coins0; double xp0; int lvl0;
+        boolean cleanOnly; int cGrimy, cClean; // w90 (-Dbots.herb.cleanOwn): a clean-only run of the bot's own grimy herbs (W90Clean row ids)
         Pulse pulse;
     }
     static final int S_CUT = 1, S_CLEAN = 2, S_UNF = 3, S_MIX = 4;
@@ -149,16 +154,20 @@ final class W37Craft {
         if (got < n && stockOk) {
             long unit0 = Math.max(1, MarketBrain.chargePrice(id));
             int want = Math.min(n - got, Math.min(buyable(MarketBrain.stockOf(id), STOCK_PCT), r != null && r.reserved ? (int) Math.min(Integer.MAX_VALUE, Ledger.Wallet.coins(p) / unit0) : afford(Ledger.Wallet.coins(p), unit0, MIN_PURSE)));
+            if (W52Coin.RESERVE_FIX && r != null && r.reserved) want = W52Coin.trimRun(want, p, unit0, MIN_PURSE, r); // w52 (-Dbots.craft.reserveFix): reserved buys keep MIN_PURSE and the run budget
             int b = want > 0 ? Ledger.consume(p, id, want, "w37") : 0;
             if (b > 0) {
-                if (!p.getInventory().add(new Item(id, b))) { p.getBank().add(new Item(id, b)); System.out.println("[W37] " + p.getUsername() + " could not carry " + b + " bought " + nm(id) + ": banked"); }
+                if (W52Coin.RESERVE_FIX) { W52Coin.spent(p, r); if (p.getInventory().add(new Item(id, b))) { got += b; if (r != null) r.bought += b; } else W52Coin.placeStock(p, id, b); } // w52: bank, else back to bot stock
+                else if (!p.getInventory().add(new Item(id, b))) { p.getBank().add(new Item(id, b)); System.out.println("[W37] " + p.getUsername() + " could not carry " + b + " bought " + nm(id) + ": banked"); }
                 else { got += b; if (r != null) r.bought += b; }
             }
         }
         if (got < n && shopOk) {
             long unit = Math.max(1, MarketBrain.value(id));
             int want = Math.min(n - got, r != null && r.reserved ? (int) Math.min(Integer.MAX_VALUE, Ledger.Wallet.coins(p) / unit) : afford(Ledger.Wallet.coins(p), unit, MIN_PURSE));
+            if (W52Coin.RESERVE_FIX && r != null && r.reserved) want = W52Coin.trimRun(want, p, unit, MIN_PURSE, r); // w52 (-Dbots.craft.reserveFix)
             if (want > 0 && Ledger.Wallet.pay(p, unit * want)) {
+                if (W52Coin.RESERVE_FIX) W52Coin.spent(p, r); // w52 follow-up: the run budget
                 if (p.getInventory().add(new Item(id, want))) { got += want; shopBuys += want; }
                 else if (!p.getBank().add(new Item(id, want))) W8Polish.unplaced(p, id, want, W8Polish.refundCoins(unit * want, 0, want), "w37 shop");
             }
@@ -180,18 +189,19 @@ final class W37Craft {
         boolean gemsFirst = !POTIONS || GEMS && (b.w37Turn++ & 1) == 0;
         Run r = gemsFirst ? planGems(p, now) : planPotions(p, now);
         if (r == null && GEMS && POTIONS) r = gemsFirst ? planPotions(p, now) : planGems(p, now);
+        if (r == null && W62Amulets.ON) r = W62Amulets.plan(p, now); // w62 (-Dbots.craft.amulets): the third errand, after gems and potions
         if (r == null) return false;
         r.start = now; b.w37 = r; b.w37At = now + GAP_MS; b.nextThink = now + 2_000;
         try { Bob.leave(p, "busy"); } catch (Throwable ignored) { }
         final int kind = r.kind;
-        BotChat.activity(p, () -> kind == 0 ? "cutting gems" : "mixing potions");
+        BotChat.activity(p, () -> kind == 0 ? "cutting gems" : kind == W62Amulets.KIND ? "making amulets" : kind == W93Leather.KIND ? "sewing leather" : "mixing potions"); // w93: kind 3 only with -Dbots.craft.leather // w62: kind 2 only with -Dbots.craft.amulets
         return true;
     }
 
     static Run planGems(Player p, long now) {
         if (!GEMS) return null;
         int level = p.getSkills().getLevel(Skills.CRAFTING);
-        if (level < GEM_ROWS[0][2]) { gemSkipLevel++; return null; }
+        if (level < GEM_ROWS[0][2]) { gemSkipLevel++; return W93Leather.ON ? planLeather(p, level, now) : null; } // w93 (-Dbots.craft.leather): below the gem floor -> the leather ladder
         if (!capOk(0, now, RUNS_HOUR)) { gemSkipCap++; return null; }
         long purse = Ledger.Wallet.coins(p);
         int[] own = new int[GEM_ROWS.length], buy = new int[GEM_ROWS.length];
@@ -215,6 +225,77 @@ final class W37Craft {
         capUse(0); gemRuns++; gemsBought += r.bought; long cost = Math.max(0, purse - Ledger.Wallet.coins(p)); spent += cost;
         System.out.println("[W37] gems " + p.getUsername() + " -> cutting " + r.n + " x " + nm(uncut) + (r.bought > 0 ? " (bought " + r.bought + " for " + cost + " gp)" : " (own)") + ", Crafting " + level);
         return r;
+    }
+
+    /** w93 (-Dbots.craft.leather): soft leather (own bank, else bot stock by the quarter-purse rule) sewn into the highest
+     *  W93Leather row the level allows; needle and thread like the gem chisel (bank, bot stock, else a shop). Own hourly cap. */
+    static Run planLeather(Player p, int level, long now) {
+        if (!W93Leather.capOk(now, W93Leather.RUNS_HOUR)) { W93Leather.leatherSkipCap++; return null; }
+        final int lea = W93Leather.LEATHER;
+        if (W122LeatherFloor.belowFloor(MarketBrain.stockOf(lea), W122LeatherFloor.STOCK_FLOOR)) { W93Leather.leatherSkipNone++; W122LeatherFloor.floorSkips++; return null; } // w122 (-Dbots.craft.leather.stockFloor, 0 = off)
+        long purse = Ledger.Wallet.coins(p);
+        int own = p.getBank().getAmount(lea) + inPack(p, lea);
+        int buy = Math.min(buyable(MarketBrain.stockOf(lea), STOCK_PCT), afford(purse, Math.max(1, MarketBrain.chargePrice(lea)), MIN_PURSE));
+        int row = W93Leather.pick(level, own + buy, MIN_N, MarketBrain::stockOf, W122LeatherFloor.SHELF_CAP); // w122 (-Dbots.craft.leather.shelfCap, 0 = off)
+        if (row < 0) { W93Leather.leatherSkipNone++; return null; }
+        int n = batch(MIN_N, W93Leather.MAX, p.getInventory().freeSlots() - 2 + inPack(p, lea), own + buy); // 2 slots kept for needle and thread
+        if (n <= 0) { W93Leather.leatherSkipNone++; return null; }
+        Run r = new Run(); r.kind = W93Leather.KIND; r.row = row; r.coins0 = purse; r.reserved = false;
+        boolean kit = inPack(p, W93Leather.NEEDLE) > 0 || take(p, W93Leather.NEEDLE, 1, true, true, null) > 0; // review 5 (gems): the kit before any leather is paid for
+        int tNeed = W93Leather.threadFor(n) - inPack(p, W93Leather.THREAD);
+        if (kit && tNeed > 0) take(p, W93Leather.THREAD, tNeed, true, true, null);
+        if (!kit || inPack(p, W93Leather.THREAD) < 1) { W93Leather.leatherSkipKit++; bankBack(p, W93Leather.NEEDLE, W93Leather.THREAD); return null; }
+        int need = n - inPack(p, lea);
+        if (need > 0) take(p, lea, need, true, false, r);
+        r.n = inPack(p, lea);
+        if (r.n < 1) { W93Leather.leatherSkipNone++; bankBack(p, W93Leather.NEEDLE, W93Leather.THREAD); return null; }
+        int product = W93Leather.ROWS[row][0];
+        r.left = r.n; r.step = S_CUT; r.made0 = inPack(p, product);
+        r.xp0 = p.getSkills().getExperience(Skills.CRAFTING); r.lvl0 = p.getSkills().getStaticLevel(Skills.CRAFTING);
+        W93Leather.capUse(); W93Leather.leatherRuns++; W93Leather.leatherBought += r.bought;
+        long cost = Math.max(0, purse - Ledger.Wallet.coins(p)); W93Leather.leatherSpent += cost;
+        System.out.println("[W37] leather " + p.getUsername() + " -> sewing " + r.n + " x " + nm(product) + (r.bought > 0 ? " (bought " + r.bought + " leather, spent " + cost + " gp)" : cost > 0 ? " (own leather, kit " + cost + " gp)" : " (own)") + ", Crafting " + level);
+        return r;
+    }
+
+    /** w93: these items from the pack back to the bank (kept in the pack when the bank is full). */
+    static void bankBack(Player p, int... ids) {
+        for (int id : ids) {
+            int k = inPack(p, id);
+            if (k > 0 && p.getInventory().remove(new Item(id, k)) && !p.getBank().add(new Item(id, k))) p.getInventory().add(new Item(id, k));
+        }
+    }
+
+    /** w93: one leather step a think: the engine's SoftCraftPulse (the needle-on-leather pulse) sews the batch. */
+    static void leatherStep(SmartAdventurers.Brain b, Run r, Player p) {
+        int left = inPack(p, W93Leather.LEATHER);
+        if (left <= 0) { end(b, false, ""); return; }
+        if (left < r.left) { r.left = left; r.stall = 0; return; }
+        boolean running = r.pulse != null && r.pulse.isRunning();
+        if (!running && inPack(p, W93Leather.THREAD) <= 0) { boolean none = inPack(p, W93Leather.ROWS[r.row][0]) <= r.made0; end(b, none, "no thread"); return; } // the rest is banked for the next run
+        if (++r.stall > 15) { end(b, true, "stalled"); return; }
+        if (!running && (r.stall == 1 || r.stall == 8)) {
+            try {
+                r.pulse = new SoftCraftPulse(p, new Item(W93Leather.LEATHER), LeatherCrafting.SoftLeather.valueOf(W93Leather.NAMES[r.row]), left);
+                p.getPulseManager().run(r.pulse);
+            } catch (Throwable t) { System.out.println("[W37] pulse for " + p.getUsername() + ": " + t); }
+        }
+    }
+
+    /** w93: a leather run ends: the items go on sale as bot stock like cut gems (banked while in surplus), the rest to the bank. */
+    static void endLeather(Run r, Player p, boolean gaveUp, String why) {
+        int item = W93Leather.ROWS[r.row][0]; // named 'item' so TestW37Craft F13 pins the gem/potion sale text to one site
+        int made = Math.max(0, inPack(p, item) - r.made0), sold = 0;
+        if (made > 0 && p.getInventory().remove(new Item(item, made))) {
+            if (!MarketBrain.isSurplus(item)) { try { Ledger.supply(p, item, made); sold = made; } catch (Throwable t) { if (!p.getBank().add(new Item(item, made))) p.getInventory().add(new Item(item, made)); } }
+            else if (!p.getBank().add(new Item(item, made))) p.getInventory().add(new Item(item, made));
+        }
+        bankBack(p, W93Leather.LEATHER, W93Leather.NEEDLE, W93Leather.THREAD);
+        double xp = p.getSkills().getExperience(Skills.CRAFTING) - r.xp0;
+        long cost = Math.max(0, r.coins0 - Ledger.Wallet.coins(p));
+        W93Leather.leatherMade += made; W93Leather.leatherSold += sold; if (gaveUp) W93Leather.leatherGaveUp++;
+        System.out.println("[W37] leather " + p.getUsername() + (gaveUp ? " gave up (" + why + "), " : " ") + "made " + made + " x " + nm(item)
+                + String.format(Locale.ROOT, " (+%.1f xp), crafting %d->%d, sold %d, spent %d gp", xp, r.lvl0, p.getSkills().getStaticLevel(Skills.CRAFTING), sold, cost));
     }
 
     /** A chisel in the pack: already there, from the bank, else bought at its guide price (coin sink). */
@@ -245,7 +326,10 @@ final class W37Craft {
         if (!POTIONS) return null;
         if (!questDone(p)) { potSkipQuest++; return null; }
         int level = p.getSkills().getLevel(Skills.HERBLORE);
-        if (level < POT_ROWS[0][5]) { potSkipLevel++; return null; }
+        if (level < POT_ROWS[0][5]) { // w191 (-Dbots.herb.questFloor): quest done by seed without its 250 xp -> the reward once, then continue
+            if (W191HerbFloor.ON && W191HerbFloor.lift(p, POT_ROWS[0][5])) level = Math.max(level, p.getSkills().getStaticLevel(Skills.HERBLORE));
+            else { potSkipLevel++; return null; }
+        }
         if (!capOk(1, now, RUNS_HOUR)) { potSkipCap++; return null; }
         long purse = Ledger.Wallet.coins(p);
         int[] herbs = new int[POT_ROWS.length], secs = new int[POT_ROWS.length], ownH = new int[POT_ROWS.length];
@@ -259,19 +343,23 @@ final class W37Craft {
             if (surplus && !left) continue; // the market has enough of this potion (leftovers are still finished)
             herbs[i] = ownH[i] + (surplus ? 0 : buyable(MarketBrain.stockOf(w[0]), STOCK_PCT));
             secs[i] = p.getBank().getAmount(w[4]) + buyable(MarketBrain.stockOf(w[4]), STOCK_PCT) + (w[7] == 1 ? POT_MAX : 0);
-            if (left && w[5] <= level && secs[i] > 0) resume = i; // leftovers first, before any new herb is bought
+            if (left && w[5] <= level && secs[i] > 0 && W97HerbRows.resumeWins(W97HerbRows.ON, POT_ROWS, resume, i)) resume = i; // leftovers first, before any new herb is bought (w97 on: highest level wins)
         }
         int min = resume >= 0 ? 1 : MIN_N;
         int row = resume >= 0 ? resume : pickPotion(level, herbs, secs, MIN_N);
-        if (row < 0) { potSkipNone++; if (purse < MIN_PURSE) skipPoor++; return null; }
+        if (row < 0) {
+            if (W90Clean.ON) { Run c = planClean(p, level, purse, now); if (c != null) return c; } // w90 (-Dbots.herb.cleanOwn): no potion batch -> clean own grimy herbs
+            potSkipNone++; if (purse < MIN_PURSE) skipPoor++; return null;
+        }
         int[] w = POT_ROWS[row];
         int ownVial = p.getBank().getAmount(VIAL) + p.getBank().getAmount(w[3]), ownSec = p.getBank().getAmount(w[4]); // an unfinished potion needs no vial
         int n = batch(min, POT_MAX, p.getInventory().freeSlots() / 2, herbs[row], secs[row]);
         // review fix 2: the whole batch (herbs + vials + secondaries to buy) must fit a quarter of the purse before a herb is bought
         n = potFit(n, min, purse, MIN_PURSE, ownH[row], MarketBrain.chargePrice(w[0]), ownVial, Math.max(MarketBrain.chargePrice(VIAL), MarketBrain.value(VIAL)),
                 ownSec, Math.max(MarketBrain.chargePrice(w[4]), MarketBrain.value(w[4])));
-        if (n <= 0) { skipPoor++; return null; }
+        if (n <= 0) { if (W90Clean.ON) { Run c = planClean(p, level, purse, now); if (c != null) return c; } skipPoor++; return null; } // w90 fix1 (ab90 12-03 NO-FIRE, poor:220): a potion row the purse cannot fund -> clean own grimy herbs too
         Run r = new Run(); r.kind = 1; r.row = row; r.coins0 = purse; r.reserved = true;
+        if (W52Coin.RESERVE_FIX) r.w52Budget = W52Coin.runBudget(purse, MIN_PURSE); // w52 follow-up (audit-1 F10 budgetLeft): a quarter of the purse, never below MIN_PURSE
         int got = take(p, w[3], n, false, false, r);                 // unfinished potions left over
         got += take(p, w[1], n - got, false, false, r);              // clean herbs left over
         if (got < n) got += take(p, w[0], n - got, true, false, r);  // grimy: bank, then bot stock
@@ -279,19 +367,56 @@ final class W37Craft {
         if (r.n < 1) { potSkipNone++; return null; }
         r.made0 = inPack(p, w[6]); r.left = inPack(p, w[0]); r.step = S_CLEAN; // no grimy in the pack: the first think moves on to the vials or the secondary
         r.xp0 = p.getSkills().getExperience(Skills.HERBLORE); r.lvl0 = p.getSkills().getStaticLevel(Skills.HERBLORE);
-        capUse(1); potRuns++; herbsBought += r.bought;
+        capUse(1); potRuns++; herbsBought += r.bought; if (W97HerbRows.ON) W97HerbRows.used(row); // w97: runs per row
         System.out.println("[W37] potions " + p.getUsername() + " -> cleaning " + inPack(p, w[0]) + " x " + nm(w[0]) + (r.bought > 0 ? " (bought " + r.bought + ")" : " (own)")
                 + (inPack(p, w[1]) + inPack(p, w[3]) > 0 ? " and resuming " + inPack(p, w[1]) + " clean, " + inPack(p, w[3]) + " unfinished" : "") + " for " + nm(w[6]) + ", Herblore " + level);
         return r;
+    }
+
+    /** w90 (-Dbots.herb.cleanOwn): own bank grimy herbs only (no bot stock, no shop, no coin call), its own hourly cap (W90Clean.RUNS_HOUR); called where planPotions has no row or (fix1) cannot fund one. */
+    static Run planClean(Player p, int level, long purse, long now) {
+        int[] g = new int[W90Clean.ROWS.length];
+        for (int i = 0; i < g.length; i++) g[i] = p.getBank().getAmount(W90Clean.ROWS[i][0]);
+        int row = W90Clean.pick(level, g, MIN_N);
+        if (row < 0) { W90Clean.cleanSkipNone++; return null; }
+        int grimy = W90Clean.ROWS[row][0], clean = W90Clean.ROWS[row][1];
+        int n = W90Clean.batch(Math.min(g[row], p.getInventory().freeSlots()), POT_MAX);
+        if (n < MIN_N) { W90Clean.cleanSkipNone++; return null; }
+        if (!W90Clean.capOk(now, W90Clean.RUNS_HOUR)) { W90Clean.cleanSkipCap++; return null; } // review B2: own hourly window, the potion cap untouched
+        Run r = new Run(); r.kind = 1; r.row = 0; r.coins0 = purse; r.reserved = false; r.cleanOnly = true; r.cGrimy = grimy; r.cClean = clean;
+        take(p, grimy, n, false, false, r); // bank only
+        r.n = inPack(p, grimy);
+        if (r.n < 1) { W90Clean.cleanSkipNone++; return null; }
+        r.made0 = inPack(p, clean); r.left = r.n; r.step = S_CLEAN;
+        r.xp0 = p.getSkills().getExperience(Skills.HERBLORE); r.lvl0 = p.getSkills().getStaticLevel(Skills.HERBLORE);
+        W90Clean.capUse(); W90Clean.cleanRuns++;
+        System.out.println("[W37] clean " + p.getUsername() + " -> cleaning " + r.n + " x " + nm(grimy) + " (own), Herblore " + level);
+        return r;
+    }
+
+    /** w90: a clean-only run ends: grimy and clean herbs back to the bank (never sold, never supplied), no coin call. */
+    static void endClean(Run r, Player p, boolean gaveUp, String why) {
+        int cleaned = Math.max(0, inPack(p, r.cClean) - r.made0);
+        for (int id : new int[]{r.cGrimy, r.cClean}) {
+            int k = inPack(p, id);
+            if (k > 0 && p.getInventory().remove(new Item(id, k)) && !p.getBank().add(new Item(id, k))) p.getInventory().add(new Item(id, k));
+        }
+        double xp = p.getSkills().getExperience(Skills.HERBLORE) - r.xp0;
+        long cost = Math.max(0, r.coins0 - Ledger.Wallet.coins(p));
+        if (gaveUp) W90Clean.cleanGaveUp++; else W90Clean.cleanDone++;
+        System.out.println("[W37] clean " + p.getUsername() + (gaveUp ? " gave up (" + why + "), " : " ") + "cleaned " + cleaned + " x " + nm(r.cClean)
+                + String.format(Locale.ROOT, " (+%.1f xp), herblore %d->%d, spent %d gp", xp, r.lvl0, p.getSkills().getStaticLevel(Skills.HERBLORE), cost));
     }
 
     /** Brain.tick while b.w37 is set: one step a think. */
     static void tick(SmartAdventurers.Brain b, long now) {
         Run r = b.w37; Player p = b.bot;
         if (r == null) return;
+        if (r.kind == W62Amulets.KIND) { W62Amulets.tick(b, now); return; } // w62: kind 2 only with -Dbots.craft.amulets
         if (now - r.start > RUN_MS) { end(b, true, "time"); return; }
         if (p.inCombat()) { end(b, true, "attacked"); return; }
         b.nextThink = now + 1_200;
+        if (r.kind == W93Leather.KIND) { leatherStep(b, r, p); return; } // w93: kind 3 only with -Dbots.craft.leather
         if (r.step == S_CLEAN) { cleanStep(b, r, p); return; }
         int input = r.kind == 0 ? GEM_ROWS[r.row][0] : r.step == S_UNF ? POT_ROWS[r.row][1] : POT_ROWS[r.row][3];
         int left = inPack(p, input);
@@ -306,14 +431,14 @@ final class W37Craft {
     /** One grimy herb a think through the engine's "clean" listener (its xp, its level and quest checks). */
     static void cleanStep(SmartAdventurers.Brain b, Run r, Player p) {
         if (p.getLocks().isInteractionLocked()) return;
-        int grimy = POT_ROWS[r.row][0];
+        int grimy = r.cleanOnly ? r.cGrimy : POT_ROWS[r.row][0]; // w90: a clean-only run carries its own herb
         int left = inPack(p, grimy);
         if (left <= 0) { next(b, r, p); return; }
         if (left < r.left) { r.left = left; r.stall = 0; } else if (++r.stall > 15) { end(b, true, "clean stalled"); return; }
         for (Item it : p.getInventory().toArray()) {
             if (it == null || it.getId() != grimy) continue;
             if (!InteractionListeners.run(grimy, IntType.ITEM, "clean", p, it)) { end(b, true, "no clean option"); return; }
-            if (inPack(p, grimy) < left) herbsCleaned++;
+            if (inPack(p, grimy) < left) { if (r.cleanOnly) W90Clean.cleanHerbs++; else herbsCleaned++; }
             return;
         }
     }
@@ -321,6 +446,7 @@ final class W37Craft {
     /** The step's input is used up: fetch the next input and start its pulse, or finish. */
     static void next(SmartAdventurers.Brain b, Run r, Player p) {
         if (r.kind == 0) { end(b, false, ""); return; }
+        if (r.cleanOnly) { end(b, false, "cleaned"); return; } // w90: no grimy left -> done (no vial, no secondary)
         if (r.step == S_MIX) { boolean none = inPack(p, POT_ROWS[r.row][6]) <= r.made0; end(b, none, none ? "nothing mixed" : ""); return; }
         int[] w = POT_ROWS[r.row];
         if (r.step == S_CLEAN) {
@@ -360,8 +486,11 @@ final class W37Craft {
     static void end(SmartAdventurers.Brain b, boolean gaveUp, String why) {
         Run r = b.w37; Player p = b.bot;
         if (r == null) return;
+        if (r.kind == W62Amulets.KIND) { W62Amulets.end(b, gaveUp, why); return; } // w62: kind 2 only with -Dbots.craft.amulets
         b.w37 = null;
         try { if (r.pulse != null && r.pulse.isRunning()) r.pulse.stop(); } catch (Throwable ignored) { }
+        if (r.kind == W93Leather.KIND) { endLeather(r, p, gaveUp, why); BotChat.clearActivity(p); return; } // w93 (-Dbots.craft.leather)
+        if (r.cleanOnly) { endClean(r, p, gaveUp, why); BotChat.clearActivity(p); return; } // w90 (-Dbots.herb.cleanOwn): banked, never sold
         int product = r.kind == 0 ? GEM_ROWS[r.row][1] : POT_ROWS[r.row][6];
         int made = Math.max(0, inPack(p, product) - r.made0), sold = 0;
         if (made > 0 && p.getInventory().remove(new Item(product, made))) {

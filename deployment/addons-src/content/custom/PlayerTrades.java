@@ -99,15 +99,82 @@ public final class PlayerTrades implements StartupListener {
 
     static long nextSweep;
 
+    /** w66 (-Dbots.fix.tradeSweep, default off): the engine's pulse map is a plain HashMap that other threads write (a bot made
+     *  on a Timer thread puts, a bot logging out removes in BotScriptPulse.stop), so walking it live from the game tick threw a
+     *  (caught) ConcurrentModificationException about once in six 3-hour runs. With the flag the sweep walks a snapshot of the
+     *  entries (copy retried up to three times, then the sweep waits 30 s for the next turn) and removes by key and value. */
+    static final boolean FIX_SWEEP = Boolean.getBoolean("bots.fix.tradeSweep");
+    /** w66: snapshot copies that collided with another thread's write and were retried or skipped (flag on only). */
+    static int sweepRaces;
+    /** w71 D1: the last snapshot's size (-1 = the copy gave up three times), totals since the last line, and the two lines' clocks. */
+    static int sweepLastSnap = -1, sweepWalks, sweepRemoved, sweepSkipped;
+    static long nextSweepLine, nextSkipLine; static boolean sweepBoot;
+    static final long SWEEP_LINE_MS = 10 * 60_000L;
+
+    /** w71 D1 (flag on only): the fire evidence. One boot line, then at most one "[W66] tradeSweep walked" line per 10 minutes and,
+     *  when the copy gave up, at most one "sweep skipped" line per 10 minutes. Returns the line printed, or null. */
+    static String sweepNote(int snap, int removed, long now) {
+        if (!sweepBoot) { sweepBoot = true; System.out.println("[PlayerTrades] w66 tradeSweep on"); }
+        String line = null;
+        if (snap < 0) {
+            sweepSkipped++;
+            if (now >= nextSkipLine) { nextSkipLine = now + SWEEP_LINE_MS; line = "[PlayerTrades] w66 sweep skipped: map busy (races " + sweepRaces + ")"; }
+        } else {
+            sweepWalks++; sweepRemoved += removed;
+            if (now >= nextSweepLine) {
+                nextSweepLine = now + SWEEP_LINE_MS;
+                line = "[W66] tradeSweep walked a snapshot of " + snap + ", removed " + sweepRemoved + " (races " + sweepRaces + ", walks " + sweepWalks + ", skipped " + sweepSkipped + ")";
+                sweepRemoved = 0; sweepWalks = 0; sweepSkipped = 0;
+            }
+        }
+        if (line != null) System.out.println(line);
+        return line;
+    }
+
+    static boolean keepInPulseMap(core.game.bots.GeneralBotCreator.BotScriptPulse v) {
+        Object script = v == null ? null : v.getBotScript();
+        return script instanceof content.global.bots.DoublingMoney;
+    }
+
+    /** Takes every entry whose value fails keep out of pm; returns how many. fix=false is the old live walk (it throws on a
+     *  write from elsewhere mid-walk), fix=true walks a snapshot. */
+    static <V> int sweepMap(Map<String, V> pm, java.util.function.Predicate<V> keep, boolean fix) {
+        int n = 0;
+        if (!fix) {
+            java.util.Iterator<Map.Entry<String, V>> it = pm.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<String, V> e = it.next();
+                if (!keep.test(e.getValue())) { it.remove(); n++; }
+            }
+            return n;
+        }
+        java.util.List<Map.Entry<String, V>> snap = null;
+        for (int tries = 0; snap == null && tries < 3; tries++) {
+            // w73: the size hint is clamped (racing writes drift HashMap.size below 0: "Illegal Capacity: -6" escaped the catch)
+            try { snap = new java.util.ArrayList<>(Math.max(0, pm.size()) + 8); for (Map.Entry<String, V> e : pm.entrySet()) snap.add(new java.util.AbstractMap.SimpleImmutableEntry<>(e.getKey(), e.getValue())); }
+            catch (RuntimeException e) { snap = null; sweepRaces++; }
+        }
+        sweepLastSnap = snap == null ? -1 : snap.size();
+        if (snap == null) return 0;
+        // w73: the removes write the same racing map, so they sit under the same catch: a collision counts a race and ends this walk
+        try { for (Map.Entry<String, V> e : snap) if (!keep.test(e.getValue()) && pm.remove(e.getKey(), e.getValue())) n++; }
+        catch (RuntimeException e) { sweepRaces++; }
+        return n;
+    }
+
     /** Removes every non-DoublingMoney bot from the server's pulse map so a completed trade can never hit the bad cast. */
     static void sweepPulseMap() {
         try {
+            int n;
+            if (FIX_SWEEP) { n = sweepMap(core.game.bots.AIRepository.getPulseRepository(), PlayerTrades::keepInPulseMap, true); sweepNote(sweepLastSnap, n, System.currentTimeMillis()); }
+            else {
             java.util.Iterator<Map.Entry<String, core.game.bots.GeneralBotCreator.BotScriptPulse>> it = core.game.bots.AIRepository.getPulseRepository().entrySet().iterator();
-            int n = 0;
+            n = 0;
             while (it.hasNext()) {
                 Map.Entry<String, core.game.bots.GeneralBotCreator.BotScriptPulse> e = it.next();
                 Object script = e.getValue() == null ? null : e.getValue().getBotScript();
                 if (!(script instanceof content.global.bots.DoublingMoney)) { it.remove(); n++; }
+            }
             }
             if (n > 0 && Boolean.getBoolean("afk.debug")) System.out.println("[PlayerTrades] took " + n + " bots out of the pulse map");
         } catch (Throwable t) { System.out.println("[PlayerTrades] pulse map sweep: " + t); }
@@ -199,7 +266,7 @@ public final class PlayerTrades implements StartupListener {
             sig.append(it.getId()).append('x').append(it.getAmount()).append(',');
         }
         if (!sig.toString().equals(s.sig)) {
-            if (s.offered > 0) { // changed after the bot put its coins up: start over
+            if (W55Safe.REFINE_EDIT ? W55Safe.declineEdit(s.offered) && W55Safe.refineDeclined(bot, s.offered) : s.offered > 0) { // changed after the bot put its coins up: start over (w55 bots.safe.refineEdit G14a: or after a refining accept, -1)
                 BotChat.say(bot, "You changed it. Start again, mate.");
                 mine.decline(); return;
             }
@@ -332,7 +399,7 @@ public final class PlayerTrades implements StartupListener {
         Artisans.Trade trade = Artisans.tradeOf(bot);
         if (trade != null) {
             for (Artisans.Recipe r : Artisans.RECIPES) {
-                if (!trade.name().equalsIgnoreCase(r.trade) || r.inIds == null) continue;
+                if (!trade.name().equalsIgnoreCase(r.trade) || r.inIds == null || Artisans.DECANT && W98Decant.isRow(r)) continue; // w98: decant rows buy nothing from players
                 for (int in : r.inIds) { String nm = MarketBrain.name(in).toLowerCase(Locale.ROOT); if (!out.contains(nm) && want(bot, br, in) > 0) out.add(nm); }
             }
             return out;
@@ -352,7 +419,8 @@ public final class PlayerTrades implements StartupListener {
         Artisans.Trade trade = Artisans.tradeOf(bot);
         if (trade != null) {
             for (Artisans.Recipe r : Artisans.RECIPES) {
-                if (!trade.name().equalsIgnoreCase(r.trade) || r.inIds == null) continue;
+                if (!trade.name().equalsIgnoreCase(r.trade) || r.inIds == null || Artisans.DECANT && W98Decant.isRow(r)) continue; // w98: decant rows buy nothing from players
+                if (Artisans.A4S && W86Sinew.isRow(r)) { int w = W86Sinew.want(true, r, id, bot.getBank().getAmount(id)); if (w >= 0) return w; continue; } // w86: sinew wanted only with the guard passed, up to the shelf (30), not 500
                 for (int in : r.inIds) if (in == id) return Math.max(0, 500 - bot.getBank().getAmount(id));
             }
             return 0;
@@ -387,7 +455,7 @@ public final class PlayerTrades implements StartupListener {
         try { Failures.econNote(bot, Failures.PLAYER_TRADE); if (ok && s.give <= 0 && !s.refine && s.expect.size() == 1) { Map.Entry<Integer, Integer> e1 = s.expect.entrySet().iterator().next(); if (e1.getValue() > 0) Failures.Econ.dealPrice(bot, e1.getKey(), s.offered / e1.getValue(), "player", "trade_end"); } } catch (Throwable ignored) { } // batch 19c §4.1 / §4.6: the bot's own accepted unit only
         // Coins left in the pack (a declined trade) go back to the bank, where the wallet keeps them.
         int c = bot.getInventory().getAmount(995);
-        if (c > 0 && bot.getInventory().remove(new Item(995, c))) bot.getBank().add(new Item(995, c));
+        if (c > 0 && bot.getInventory().remove(new Item(995, c))) { if (W51Coin.ADD_FAIL) W51Coin.place(bot, 995, c, "trade end"); else bot.getBank().add(new Item(995, c)); }
         if (s.give > 0) { // a quest partner's hand-over
             if (!ok) { if (bot.getInventory().getAmount(s.give) > 0) bot.getInventory().remove(new Item(s.give, 1)); BotChat.say(bot, BotChat.pick("Suit yourself.", "No? Fine. Forget we spoke.")); return; }
             BotChat.Trust.add(s.human, bot, 1);
@@ -400,8 +468,8 @@ public final class PlayerTrades implements StartupListener {
             for (Map.Entry<Integer, Integer> e : s.expect.entrySet()) {
                 int id = e.getKey();
                 ItemDefinition d = ItemDefinition.forId(id);
-                if (d != null && d.getNoteId() > 0 && bot.getInventory().getAmount(d.getNoteId()) > 0) { int nn = bot.getInventory().getAmount(d.getNoteId()); bot.getInventory().remove(new Item(d.getNoteId(), nn)); bot.getBank().add(new Item(id, nn)); }
-                int inv = bot.getInventory().getAmount(id); if (inv > 0 && bot.getInventory().remove(new Item(id, inv))) bot.getBank().add(new Item(id, inv));
+                if (d != null && d.getNoteId() > 0 && bot.getInventory().getAmount(d.getNoteId()) > 0) { int nn = bot.getInventory().getAmount(d.getNoteId()); bot.getInventory().remove(new Item(d.getNoteId(), nn)); if (W51Coin.ADD_FAIL) W51Coin.place(bot, id, nn, "trade notes"); else bot.getBank().add(new Item(id, nn)); }
+                int inv = bot.getInventory().getAmount(id); if (inv > 0 && bot.getInventory().remove(new Item(id, inv))) { if (W51Coin.ADD_FAIL) W51Coin.place(bot, id, inv, "trade goods"); else bot.getBank().add(new Item(id, inv)); }
                 Deals.Owed w = new Deals.Owed(bot, s.human, s.refineProduct, s.refineQty); w.rawId = id; w.rawQty = e.getValue(); Deals.OWED.add(w);
             }
             Artisans.OWED_PRODUCTS.merge(s.refineProduct, s.refineQty, Integer::sum);
@@ -416,7 +484,7 @@ public final class PlayerTrades implements StartupListener {
             ItemDefinition d = ItemDefinition.forId(id);
             if (d != null && d.getNoteId() > 0 && bot.getInventory().getAmount(d.getNoteId()) > 0) {
                 int nn = bot.getInventory().getAmount(d.getNoteId());
-                bot.getInventory().remove(new Item(d.getNoteId(), nn)); bot.getBank().add(new Item(id, nn));
+                bot.getInventory().remove(new Item(d.getNoteId(), nn)); if (W51Coin.ADD_FAIL) W51Coin.place(bot, id, nn, "trade notes"); else bot.getBank().add(new Item(id, nn));
             }
             boolean wearIt = br != null && (id == br.goal || (d != null && d.getEquipId() > 0 && bot.getEquipment().getAmount(id) == 0 && n == 1));
             if (wearIt && SmartAdventurers.wear(bot, id)) {
@@ -424,7 +492,7 @@ public final class PlayerTrades implements StartupListener {
                 continue;
             }
             int inv = bot.getInventory().getAmount(id);
-            if (inv > 0 && bot.getInventory().remove(new Item(id, inv))) bot.getBank().add(new Item(id, inv));
+            if (inv > 0 && bot.getInventory().remove(new Item(id, inv))) { if (W51Coin.ADD_FAIL) W51Coin.place(bot, id, inv, "trade goods"); else bot.getBank().add(new Item(id, inv)); }
         }
         try { bot.getEquipment().refresh(); } catch (Throwable ignored) { }
         boughtToday++; coinsToday += s.offered;

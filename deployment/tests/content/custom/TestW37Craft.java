@@ -6,7 +6,7 @@ import java.nio.file.Paths;
 import java.util.regex.Pattern;
 
 /**
- * w37-craft (results/w37-craft.md): -Dbots.craft.gems and -Dbots.herb.potions, both default off. Plain java (no world):
+ * w37-craft (the test notes): -Dbots.craft.gems and -Dbots.herb.potions, both default off. Plain java (no world):
  *   java -cp "<build>;server.jar" content.custom.TestW37Craft <addons-src>/content/custom
  * Run it bare (flags off), with both flags, and with each alone. The pure rules (W37Craft) are called; the wiring is read
  * from the source (SmartAdventurers cannot class-init outside a world), including that each hook sits behind the flags.
@@ -25,7 +25,7 @@ public final class TestW37Craft {
         System.out.println("[TestW37Craft] flags: gems=" + g + " potions=" + h);
 
         // ---------------------------------------------------------------- flags
-        check("F1 the constants follow their properties (default off)", W37Craft.GEMS == g && W37Craft.POTIONS == h && W37Craft.ANY == (g || h));
+        check("F1 the constants follow their properties (default off)", W37Craft.GEMS == g && W37Craft.POTIONS == h && W37Craft.ANY == (g || h || Boolean.getBoolean("bots.craft.amulets"))); // w62: ANY also carries -Dbots.craft.amulets
         String line = W37Craft.line();
         check("F2 the hourly line names the flags that are on", line.startsWith("[W37] on=[") && line.contains("gems") && line.substring(0, line.indexOf(']', 5)).contains("gems") == g
                 && line.substring(0, line.indexOf(']', 5)).contains("potions") == h);
@@ -87,14 +87,14 @@ public final class TestW37Craft {
         } catch (Throwable e) { System.out.println("[TestW37Craft] SKIP G5 (engine enum needs the cache: " + e.getClass().getSimpleName() + ")"); }
 
         // ---------------------------------------------------------------- potions
-        int[] lots = {9, 9, 9, 9, 9};
+        int[] lots = {9, 9, 9, 9, 9}; // w97: with -Dbots.herb.moreRows the rows past 4 have none (pickPotion bounds)
         check("P1 no potion under Herblore 3", W37Craft.pickPotion(2, lots, lots, 3) == -1);
         check("P2 the highest potion the level mixes", W37Craft.pickPotion(3, lots, lots, 3) == 0 && W37Craft.pickPotion(11, lots, lots, 3) == 0 && W37Craft.pickPotion(12, lots, lots, 3) == 1
                 && W37Craft.pickPotion(38, lots, lots, 3) == 2 && W37Craft.pickPotion(45, lots, lots, 3) == 3 && W37Craft.pickPotion(99, lots, lots, 3) == 4);
         check("P3 no herb or no secondary: the next row down", W37Craft.pickPotion(99, new int[]{9, 9, 9, 9, 0}, lots, 3) == 3 && W37Craft.pickPotion(99, lots, new int[]{9, 0, 0, 9, 0}, 3) == 3
                 && W37Craft.pickPotion(99, new int[]{0, 0, 0, 0, 0}, lots, 3) == -1);
-        check("P4 potion rows: attack, strength, prayer, super attack, super strength (3-dose products)", W37Craft.POT_ROWS.length == 5 && W37Craft.POT_ROWS[0][6] == 121 && W37Craft.POT_ROWS[1][6] == 115
-                && W37Craft.POT_ROWS[2][6] == 139 && W37Craft.POT_ROWS[3][6] == 145 && W37Craft.POT_ROWS[4][6] == 157 && W37Craft.UNF_NAMES.length == 5 && W37Craft.FIN_NAMES.length == 5);
+        check("P4 potion rows: attack, strength, prayer, super attack, super strength (3-dose products)", W37Craft.POT_ROWS.length == 5 + (W97HerbRows.ON ? W97HerbRows.ROWS.length : 0) && W37Craft.POT_ROWS[0][6] == 121 && W37Craft.POT_ROWS[1][6] == 115
+                && W37Craft.POT_ROWS[2][6] == 139 && W37Craft.POT_ROWS[3][6] == 145 && W37Craft.POT_ROWS[4][6] == 157 && W37Craft.UNF_NAMES.length == W37Craft.POT_ROWS.length && W37Craft.FIN_NAMES.length == W37Craft.POT_ROWS.length);
         check("P5 only the eye of newt is a shop secondary; limpwurt and snape grass come from bank or bot stock", W37Craft.POT_ROWS[0][7] == 1 && W37Craft.POT_ROWS[3][7] == 1 && W37Craft.POT_ROWS[1][7] == 0
                 && W37Craft.POT_ROWS[2][7] == 0 && W37Craft.POT_ROWS[4][7] == 0 && W37Craft.POT_ROWS[0][4] == 221 && W37Craft.POT_ROWS[1][4] == 225 && W37Craft.POT_ROWS[2][4] == 231);
         try {

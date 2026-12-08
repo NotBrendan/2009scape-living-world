@@ -60,8 +60,8 @@ public final class TestW10Superheat {
         int[] o2 = ore.clone(); o2[4] = 24;
         check("B pick: mithril ore under 5 casts over the floor -> gold", W10Skills.heatRow(60, 55, o2, 9_999, glut, cost, price) == 3);
         check("B pick: coal short for 5 mithril casts (4 x 5 + 20) -> gold (no coal)", W10Skills.heatRow(60, 55, ore, 39, glut, cost, price) == 3 && W10Skills.heatRow(60, 55, ore, 40, glut, cost, price) == 4);
-        long[] c2 = cost.clone(); c2[4] = 1_151;
-        check("B pick: a cast over CEIL_X (1.15) x the bar price -> the bar below", W10Skills.heatRow(60, 55, ore, 9_999, glut, c2, price) == 3);
+        long[] c2 = cost.clone(); c2[4] = (long)(Math.max(1, price[4]) * W10Skills.HEAT_CEIL_X) + 1;
+        check("B pick: a cast over CEIL_X (" + W10Skills.HEAT_CEIL_X + ") x the bar price -> the bar below", W10Skills.heatRow(60, 55, ore, 9_999, glut, c2, price) == 3);
 
         // C: how many
         check("C qty: capped by max", W10Skills.heatQty(500, 500, 0, 500, 500, false, 400, 10_000_000, 400, 27) == 27);
@@ -69,8 +69,8 @@ public final class TestW10Superheat {
                 && W10Skills.heatQty(500, 500, 0, 8, 500, false, 400, 10_000_000, 400, 27) == 8 && W10Skills.heatQty(500, 500, 0, 500, 39, false, 400, 10_000_000, 400, 27) == 9
                 && W10Skills.heatQty(500, 47, 4, 500, 500, false, 400, 10_000_000, 400, 27) == 11);
         check("C qty: a fire staff ignores the fire stock", W10Skills.heatQty(500, 500, 0, 500, 0, true, 400, 10_000_000, 400, 27) == 27);
-        check("C qty: the fleet hour and half the purse over 1,000 gp (9,000 gp, 400 a cast -> 10)", W10Skills.heatQty(500, 500, 0, 500, 500, false, 6, 10_000_000, 400, 27) == 6 && W10Skills.heatQty(500, 500, 0, 500, 500, false, 400, 9_000, 400, 27) == 10);
-        check("C qty: under HEAT_MIN casts -> 0", W10Skills.heatQty(4, 500, 0, 500, 500, false, 400, 10_000_000, 400, 27) == 0 && W10Skills.heatQty(500, 500, 0, 500, 500, false, 400, 3_000, 400, 27) == 0);
+        check(W190PoorCast.ON ? "C qty (w190 poorCast on): the fleet hour and the whole purse over 300 gp (9,000 gp, 400 a cast -> 21)" : "C qty: the fleet hour and half the purse over 1,000 gp (9,000 gp, 400 a cast -> 10)", W10Skills.heatQty(500, 500, 0, 500, 500, false, 6, 10_000_000, 400, 27) == 6 && W10Skills.heatQty(500, 500, 0, 500, 500, false, 400, 9_000, 400, 27) == (W190PoorCast.ON ? 21 : 10));
+        check("C qty: under HEAT_MIN casts -> 0" + (W190PoorCast.ON ? " (w190 poorCast on: 3,000 gp at 400 -> 6, 2,200 gp -> 0)" : ""), W10Skills.heatQty(4, 500, 0, 500, 500, false, 400, 10_000_000, 400, 27) == 0 && (W190PoorCast.ON ? W10Skills.heatQty(500, 500, 0, 500, 500, false, 400, 3_000, 400, 27) == 6 && W10Skills.heatQty(500, 500, 0, 500, 500, false, 400, 2_200, 400, 27) == 0 : W10Skills.heatQty(500, 500, 0, 500, 500, false, 400, 3_000, 400, 27) == 0));
 
         // W (w24): the reasons behind capped / noPick; they agree with heatQty / heatRow and only add to the hourly line
         int[] vals = {0, 4, 5, 19, 20, 39, 40, 500}; boolean agree = true; int grid = 0;
@@ -79,13 +79,13 @@ public final class TestW10Superheat {
         check("W why: heatShort is -1 exactly when heatQty gives casts (" + grid + " cases)", agree);
         check("W why: each limit named (ore 0, coal 1, nature 2, fire 3, hour 4, purse 5)", W10Skills.heatShort(4, 500, 8, 500, 500, false, 400, 99_999, 400, 27) == 0 && W10Skills.heatShort(500, 39, 8, 500, 500, false, 400, 99_999, 400, 27) == 1
                 && W10Skills.heatShort(500, 500, 8, 4, 500, false, 400, 99_999, 400, 27) == 2 && W10Skills.heatShort(500, 500, 8, 500, 19, false, 400, 99_999, 400, 27) == 3 && W10Skills.heatShort(500, 500, 8, 500, 19, true, 400, 99_999, 400, 27) == -1
-                && W10Skills.heatShort(500, 500, 8, 500, 500, false, 4, 99_999, 400, 27) == 4 && W10Skills.heatShort(500, 500, 8, 500, 500, false, 400, 24_299, 2_330, 27) == 5);
-        check("W why: the seeded purse in q29 - 30,000 gp at 2,330 a rune cast gives 6 casts, 24,299 gp gives none", W10Skills.heatQty(40, 192, 8, 186, 500, false, 400, 30_000, 2_330, 27) == 6 && W10Skills.heatQty(40, 192, 8, 186, 500, false, 400, 24_299, 2_330, 27) == 0);
+                && W10Skills.heatShort(500, 500, 8, 500, 500, false, 4, 99_999, 400, 27) == 4 && W10Skills.heatShort(500, 500, 8, 500, 500, false, 400, W190PoorCast.ON ? 9_619 : 24_299, 2_330, 27) == 5); // w190 on: purse short = (coins - 300) / unit < 5
+        check(W190PoorCast.ON ? "W why (w190 poorCast on): the seeded purse in q29 - 30,000 gp at 2,330 a rune cast gives 12 casts, 11,949 gp gives none" : "W why: the seeded purse in q29 - 30,000 gp at 2,330 a rune cast gives 6 casts, 24,299 gp gives none", W10Skills.heatQty(40, 192, 8, 186, 500, false, 400, 30_000, 2_330, 27) == (W190PoorCast.ON ? 12 : 6) && W10Skills.heatQty(40, 192, 8, 186, 500, false, 400, W190PoorCast.ON ? 11_949 : 24_299, 2_330, 27) == 0);
         int[] oreQ = new int[W10Skills.HEAT_ROWS.length]; boolean[] glutQ = new boolean[oreQ.length]; long[] costQ = new long[oreQ.length]; int[] priceQ = new int[oreQ.length];
         for (int i = 0; i < oreQ.length; i++) { costQ[i] = 9_999; priceQ[i] = 1; } oreQ[6] = 50; costQ[6] = 2_330; priceQ[6] = 3_000; // q29: 50 rune ore, only the rune bar under the ceiling
         check("W why: the coal in q29 - 52 on the Exchange is under the 60 a rune pick needs (noPick coal 1), 60 picks rune", W10Skills.heatRow(43, 85, oreQ, 52, glutQ, costQ, priceQ) == -1 && W10Skills.heatRowShort(43, 85, oreQ, 52, glutQ, costQ, priceQ) == 1 && W10Skills.heatRow(43, 85, oreQ, 60, glutQ, costQ, priceQ) == 6 && W10Skills.heatRowShort(43, 85, oreQ, 60, glutQ, costQ, priceQ) == -1);
-        glutQ[6] = true; boolean g9 = W10Skills.heatRowShort(43, 85, oreQ, 60, glutQ, costQ, priceQ) == 9; glutQ[6] = false; oreQ[6] = 24; boolean o0 = W10Skills.heatRowShort(43, 85, oreQ, 60, glutQ, costQ, priceQ) == 0; oreQ[6] = 50; costQ[6] = 3_451;
-        check("W why: glut 9, ore 0, ceiling 10 (3,451 over 1.15 x 3,000), Smithing 14 -> 8, Magic 42 -> -1", g9 && o0 && W10Skills.heatRowShort(43, 85, oreQ, 60, glutQ, costQ, priceQ) == 10 && W10Skills.heatRowShort(99, 14, oreQ, 60, glutQ, costQ, priceQ) == 8 && W10Skills.heatRowShort(42, 85, oreQ, 60, glutQ, costQ, priceQ) == -1);
+        glutQ[6] = true; boolean g9 = W10Skills.heatRowShort(43, 85, oreQ, 60, glutQ, costQ, priceQ) == 9; glutQ[6] = false; oreQ[6] = 24; boolean o0 = W10Skills.heatRowShort(43, 85, oreQ, 60, glutQ, costQ, priceQ) == 0; oreQ[6] = 50; costQ[6] = (long)(Math.max(1, priceQ[6]) * W10Skills.HEAT_CEIL_X) + 1;
+        check("W why: glut 9, ore 0, ceiling 10 (" + costQ[6] + " over " + W10Skills.HEAT_CEIL_X + " x " + priceQ[6] + "), Smithing 14 -> 8, Magic 42 -> -1", g9 && o0 && W10Skills.heatRowShort(43, 85, oreQ, 60, glutQ, costQ, priceQ) == 10 && W10Skills.heatRowShort(99, 14, oreQ, 60, glutQ, costQ, priceQ) == 8 && W10Skills.heatRowShort(42, 85, oreQ, 60, glutQ, costQ, priceQ) == -1);
         check("W line: no why= before a failed try (the base line)", W10Skills.heatWhyText().isEmpty() && !W10Skills.line(1_000L).contains("why="));
         W10Skills.heatWhy(5); W10Skills.heatWhy(5); W10Skills.heatWhy(3); W10Skills.heatWhy(-1); W10Skills.heatWhy(99);
         String wl = W10Skills.line(1_000L);

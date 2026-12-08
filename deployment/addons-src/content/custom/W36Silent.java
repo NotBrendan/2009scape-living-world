@@ -1,7 +1,7 @@
 package content.custom;
 
 /**
- * w36-silent2 (results/w36-silent2.md, 2026-11-22): four default-OFF switches for live switches that never fire on live.
+ * w36-silent2 (the test notes, 2026-11-22): four default-OFF switches for live switches that never fire on live.
  * Pure rules and counters only (no engine class at class init) for TestW36Silent. With every flag off nothing here is
  * called past a constant-false test: no line, no counter, no extra RNG draw.
  *

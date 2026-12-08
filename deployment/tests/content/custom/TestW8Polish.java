@@ -90,7 +90,7 @@ public final class TestW8Polish {
                         && W8Polish.maceAffordable(10_300, 2000, -W8Polish.MACE_GAP_MS, 0) && !W8Polish.maceAffordable(10_300, 2001, -W8Polish.MACE_GAP_MS, 0)
                         && !W8Polish.maceAffordable(1_000_000, 2000, 0, W8Polish.MACE_GAP_MS - 1) && !W8Polish.maceAffordable(100, 1, -W8Polish.MACE_GAP_MS, 0));
         check("3 wiring: hook behind WEAPON_BY_FOE for melee hunts, old weapon stowed (never wear()'s Exchange path), mace paid via Ledger.consume or Wallet.pay, HuntMap column",
-                all(sa, "if (W8Polish.WEAPON_BY_FOE && job.hunt != null && styleOf(bot) == MELEE) try { w8WeaponByFoe(job.hunt); }",
+                all(sa, "if (W8Polish.WEAPON_BY_FOE && job.hunt != null && styleOf(bot) == MELEE && !(W119OffTrip.ON && w119On)) try { w8WeaponByFoe(job.hunt); }",
                         "if (toPack(id) && stowWeapon() && wear(bot, id)) { W8Polish.foeSwaps++;", "int got = MarketBrain.stockOf(id) > 0 ? Ledger.consume(bot, id, 1, \"weapon\") : 0;",
                         "else if (sold(id) && Ledger.Wallet.pay(bot, price)) got = 1;", "if (fightJob(job) && styleOf(bot) != MELEE && style5()) try { styleWeaponBack(); }")
                         && all(hm, "static int weakness(Hunt h) { return h == null ? W8Polish.SLASH : W8Polish.weakness(h.name); }"));

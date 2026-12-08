@@ -71,7 +71,7 @@ public final class Bounty implements StartupListener {
 
     static void indexInputs() {
         if (!INPUT_USERS.isEmpty()) return;
-        for (Artisans.Recipe r : Artisans.RECIPES) for (int id : r.inIds) INPUT_USERS.putIfAbsent(id, r.trade);
+        for (Artisans.Recipe r : Artisans.RECIPES) { if (Artisans.DECANT && W98Decant.isRow(r)) continue; for (int id : r.inIds) INPUT_USERS.putIfAbsent(id, r.trade); } // w98: decant rows take no splits
     }
 
     /** The board: the most wanted items that some bot would actually buy, with the premium price. */
@@ -203,7 +203,7 @@ public final class Bounty implements StartupListener {
         if (paid <= 0) return;
         paidToday += paid;
         try {
-            if (!player.getBank().add(new Item(995, (int) Math.min(Integer.MAX_VALUE, paid)))) player.getInventory().add(new Item(995, (int) paid));
+            if (W51Coin.PLAYER_LOSS) W51Coin.bountyCoins(player, paid); else if (!player.getBank().add(new Item(995, (int) Math.min(Integer.MAX_VALUE, paid)))) player.getInventory().add(new Item(995, (int) paid));
         } catch (Throwable t) { return; }
         String nm = MarketBrain.name(id).toLowerCase(Locale.ROOT);
         player.sendMessage("<col=0000ff>The bots paid you a " + String.format("%,d", paid) + " gp bounty on top for " + qty + " " + nm + ". It's in your bank.");

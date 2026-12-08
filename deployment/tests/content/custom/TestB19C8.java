@@ -17,7 +17,7 @@ import java.util.Map;
 
 /**
  * Trial only (-Dtest.b19c8=true -Dsmartbots.count=2 -Dquests.noseed=true -Dfailures.cap.quest=200,1000): batch 19c builder B, B1 = the
- * quest detectors (design 5). [Fable] synthetic one-step quest scripts (test steps that stall, fail or finish on cue) instead of the real
+ * quest detectors (design 5). synthetic one-step quest scripts (test steps that stall, fail or finish on cue) instead of the real
  * Cook's Assistant with the hopper removed: the same QuestRunner paths, deterministic and in ~14 minutes. Throwaway AIPlayers only.
  *   Q1 a step that never ends (limit 600 ticks)  -> step-stalled at 500 ticks per attempt (ctx doing/trace/ticks), step-failed x2 at the time
  *      limit, quest-abandoned whose fid is in data/quests/failures.jsonl

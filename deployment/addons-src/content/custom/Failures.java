@@ -143,7 +143,7 @@ public final class Failures implements StartupListener {
         if (!ON) return; // batch 19a: SurveyWriter.startup prints the on/off line (B7)
         if (settings == null || !settings.getEnable_bots()) return;
         try { Bugs.load(); } catch (Throwable t) { System.out.println("[Failures] could not read bugs.json: " + t); }
-        fidBase = (int) ((System.currentTimeMillis() % 86_400_000L) / 1000) * 10; // batch 19a [Fable]: ids stay unique across restarts on one day
+        fidBase = (int) ((System.currentTimeMillis() % 86_400_000L) / 1000) * 10; // batch 19a ids stay unique across restarts on one day
         Writer.start();
         GameWorld.getPulser().submit(new Pulse(2) {
             @Override public boolean pulse() { try { sample(); } catch (Throwable t) { if (DEBUG) System.out.println("[Failures] sampler: " + t); } return false; }
@@ -618,7 +618,7 @@ public final class Failures implements StartupListener {
     static String topPulse() { try { return Pulses.top(); } catch (Throwable t) { return null; } }
 
     /**
-     * batch 19c §9.3 [Fable helper beyond §3.1]: a periodic detector's check result for one bug id. failing=true resets the clean run;
+     * batch 19c §9.3 [review helper beyond §3.1]: a periodic detector's check result for one bug id. failing=true resets the clean run;
      * the 3rd, 6th and 9th consecutive clean check append a {"world":HOST,"bot":"-","result":"pass","why":"clear for 3 checks"} replay to
      * the bug when it is open (three passes close it as not-reproduced by the batch 19 rule). Any thread.
      */
@@ -799,7 +799,7 @@ public final class Failures implements StartupListener {
                 long[] cur = {Ledger.GIVEN, Ledger.PAID, Ledger.Wallet.RESTORED, Ledger.GIVEN_CREDITS, off, Ledger.QUEST_PAID, Ledger.ALCHED, PrivateWorldAddons.BUYER_FILLS};
                 if (wPrev != null && wSum >= 0) {
                     long ds = sum - wSum; long[] d = new long[8]; for (int i = 0; i < 8; i++) d[i] = cur[i] - wPrev[i];
-                    long expect = d[0] - d[1]; // [Fable] every add-on coin move is GIVEN or PAID; owed credits (OFFLINE) are not GIVEN until collected, so ΔOFFLINE is shown, not summed
+                    long expect = d[0] - d[1]; // every add-on coin move is GIVEN or PAID; owed credits (OFFLINE) are not GIVEN until collected, so ΔOFFLINE is shown, not summed
                     long un = ds - expect;
                     boolean stable = wCount > 0 && Math.abs(count - wCount) * 10L < wCount;
                     boolean bad = stable && Math.abs(un) > Math.max(50_000L, Math.abs(sum) / 20);
@@ -1018,7 +1018,7 @@ public final class Failures implements StartupListener {
             else if (hopAt == null && !"planner".equals(r.drv)) hopAt = mapHop;
         } catch (Throwable ignored) { }
         r.next = hopAt == null ? null : xyz(hopAt);
-        try { // batch 19a [Fable]: a route whose hop is in another grid component than the bot (a stale route after a teleport, the unicorn pen) cannot be walked
+        try { // batch 19a a route whose hop is in another grid component than the bot (a stale route after a teleport, the unicorn pen) cannot be walked
             if ("route".equals(r.planAns) && hopAt != null && here != null && NavPlanner.built) { int a = NavPlanner.compAt(here.getX(), here.getY()), b = NavPlanner.compAt(hopAt.getX(), hopAt.getY()); if (a != 0 && b != 0 && a != b) { r.split = true; if (r.planWhy == null) r.planWhy = "route hop in another grid component than the bot"; } }
         } catch (Throwable ignored) { }
         if (here != null && game) scan(r, bot, here, replayer);
@@ -1785,7 +1785,7 @@ public final class Failures implements StartupListener {
         }
         static String rkey(Map<String, Object> r) { return lnum(r.get("t")) + "|" + r.get("world") + "|" + r.get("bot"); }
 
-        /** open -> not-reproduced: the newest 3 replays within 7 days all pass, and no live record since the oldest of them ([Fable] reading of §5.3). */
+        /** open -> not-reproduced: the newest 3 replays within 7 days all pass, and no live record since the oldest of them (reading of §5.3). */
         static boolean notReproduced(Bug e, long now) {
             List<Map<String, Object>> l = new ArrayList<>();
             for (Map<String, Object> r : e.replays) if (now - lnum(r.get("t")) <= 7 * 86_400_000L && !"proposal".equals(r.get("result"))) l.add(r);

@@ -149,7 +149,7 @@ final class W10Skills {
         if (natureLeft < HEAT_MIN) return 2;
         if (!staff && Math.max(0, fireLeft) / FIRES < HEAT_MIN) return 3;
         if (hourLeft < HEAT_MIN) return 4;
-        if (unit > 0 && Math.max(0, coins - 1_000) / 2 / unit < HEAT_MIN) return 5;
+        if (unit > 0 && (W190PoorCast.ON ? Math.max(0, coins - W190PoorCast.FLOOR) / unit : Math.max(0, coins - 1_000) / 2 / unit) < HEAT_MIN) return 5; // w190: purse rule matches heatQty under the flag
         return -1;
     }
     /** Why heatRow (same arguments) picked nothing: what stopped the best bar this Smithing level makes (9 glut, 0 ore, 1 coal, 10 ceil); 8 = no bar at this level; -1 = Magic under 43 or a row is picked. Pure. */
@@ -197,7 +197,8 @@ final class W10Skills {
     }
 
     /** Casts: at most max, the ore, coal, natures and fires on offer (stock less the floor), the fleet hour, half the purse over 1,000 gp. 0 = under HEAT_MIN. */
-    static int heatQty(int oreLeft, int coalLeft, int coalPer, int natureLeft, int fireLeft, boolean staff, int hourLeft, long coins, long unit, int max) {
+    static int heatQty(int oreLeft, int coalLeft, int coalPer, int natureLeft, int fireLeft, boolean staff, int hourLeft, long coins, long unit, int max) { return W190PoorCast.heatQty(W190PoorCast.ON, false, oreLeft, coalLeft, coalPer, natureLeft, fireLeft, staff, hourLeft, coins, unit, max); } // w190: flag off = heatQtyOld
+    static int heatQtyOld(int oreLeft, int coalLeft, int coalPer, int natureLeft, int fireLeft, boolean staff, int hourLeft, long coins, long unit, int max) {
         long n = Math.min(Math.min(max, oreLeft), Math.min(natureLeft, hourLeft));
         if (coalPer > 0) n = Math.min(n, Math.max(0, coalLeft) / coalPer);
         if (!staff) n = Math.min(n, Math.max(0, fireLeft) / FIRES);
@@ -358,7 +359,7 @@ final class W10Skills {
                 .append(" hour=").append(ARROW_HOUR.used(now)).append('/').append(ARROW_HOUR.cap).append(')');
         if (SUPERHEAT) b.append(" superheat(runs=").append(heatRuns).append(" bars=").append(heatBars).append(" spent=").append(heatSpent)
                 .append("gp noPick=").append(heatNoPick).append(" capped=").append(heatCapped)
-                .append(" hour=").append(HEAT_HOUR.used(now)).append('/').append(HEAT_HOUR.cap).append(heatWhyText()).append(')'); // w24: + why= once a try has failed
+                .append(" hour=").append(HEAT_HOUR.used(now)).append('/').append(HEAT_HOUR.cap).append(heatWhyText()).append(')').append(W91HeatBudget.ON ? W91HeatBudget.tail(now) : ""); // w24; w91 tail ON only: + why= once a try has failed
         if (HERB_RUN) b.append(" herbRun(runs=").append(herbRuns).append(" legs=").append(herbLegs).append(" done=").append(herbLegsDone)
                 .append(" harvested=").append(herbLegHarvest).append(" planted=").append(herbLegPlanted).append(" seeds=").append(herbSeeds)
                 .append(" noLeg=").append(herbNoLeg).append(')');

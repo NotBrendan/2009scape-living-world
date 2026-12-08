@@ -40,7 +40,7 @@ import java.util.Set;
  * within 8 tiles of a bank unless on a break; -Dhubs.breaks breaks every 1-2 trips while a hub is under, per-hub breakRange, walk
  * time added to the break; -Dhubs.scaled factor grows with the distance from the band (0.3-2.5); a warning per banded hub no job serves.
  *
- * Train-4 thermostat (the design notes, "[Fable] Why the boost never ran in the rerun"; off by default, -Dhubs.thermostat=true):
+ * Train-4 thermostat (the design notes, "Why the boost never ran in the rerun"; off by default, -Dhubs.thermostat=true):
  * the rule above arms the boost only on censuses strictly below the band floor, underWindows in a row, and one reading at the floor
  * resets the run, so a hub that rests ON its floor (Lumbridge at scale 0.5 in the day band 4-6) never arms it, while one reading
  * over the ceiling arms the damp at once. With the flag: a count at or under the floor advances the under run and a count at or
@@ -315,6 +315,7 @@ public final class Hubs implements StartupListener {
             JSONArray band = new JSONArray(); band.add(lo); band.add(hi); bands.put(h.name, band);
             if (THERMOSTAT) { // train-4 thermostat: arm at the band's edge, hold until the count reaches its middle; under=/over= count the armed hubs
                 int mid = (lo + hi) / 2;
+                if (W54Fix.HUB_FLAT && !spawn && W54Fix.hubFlat(h.name, lo, hi, c)) { h.underRun = 0; h.overRun = 0; } else // w54 G20c (-Dbots.fix.hubFlat): a flat band arms neither side
                 if (!spawn) {
                     if (c <= lo) h.underRun++; else if (c >= mid) h.underRun = 0;
                     if (c >= hi) h.overRun++; else if (c <= mid) h.overRun = 0;

@@ -20,7 +20,7 @@ public final class TestB17A4 implements StartupListener {
             @Override public boolean pulse() {
                 t++;
                 if (t < 300) return false;
-                if (t == 300) { log("HARNESS: stop"); } // batch 21 F: run-test.sh sends stop once on this line (the spare PC's farm runner did it by hand)
+                if (t == 300) { log("HARNESS: stop"); } // batch 21 F: run-test.sh sends stop once on this line (the test PC's farm runner did it by hand)
                 if (t == 300) { Thread w = GameWorld.getMajorUpdateWorker().getWorker(); log("SLOW ON: online smart bots " + SmartAdventurers.BRAINS.size() + "; tick thread '" + Thread.currentThread().getName() + "' is the worker's Thread object " + (w == Thread.currentThread()) + " (worker '" + (w == null ? "null" : w.getName() + "' alive " + w.isAlive()) + ")"); }
                 slow++;
                 long t0 = System.currentTimeMillis(); boolean irq = false;

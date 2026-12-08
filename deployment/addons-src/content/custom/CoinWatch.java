@@ -216,6 +216,19 @@ public final class CoinWatch implements StartupListener {
     static long[] total() { return total(null); }
     /** econ3: the same read; each (when not null) gets one {name, Long coins} row per counted bot, for the poor line. */
     static long[] total(List<Object[]> each) { return total(each, Ledger.BOOT_FAIR); }
+    /** w118 fix1 (-Dcoinwatch.leftLine): the status-line tail (W118LeftLine.tail) from the active brains and OFFLINE. Game thread; print-only. */
+    static String goneTail() {
+        try {
+            Map<String, Long> live = new java.util.HashMap<>(), off = new java.util.HashMap<>();
+            for (Map.Entry<String, SmartAdventurers.Brain> e : SmartAdventurers.BRAINS.entrySet()) {
+                SmartAdventurers.Brain br = e.getValue();
+                if (br == null || br.bot == null || !br.bot.isActive()) continue;
+                live.put(e.getKey().toLowerCase(Locale.ROOT), Long.valueOf(Ledger.Wallet.coins(br.bot)));
+            }
+            for (SmartAdventurers.Profile pr : SmartAdventurers.OFFLINE) if (pr != null && pr.name != null) off.putIfAbsent(pr.name.toLowerCase(Locale.ROOT), Long.valueOf(pr.coins));
+            return W118LeftLine.tail(true, W118LeftLine.GONE, live, off);
+        } catch (Throwable t) { return ", gone read failed (" + t.getClass().getSimpleName() + ")"; }
+    }
     /** boot1: profiles in the book that are neither on line nor in OFFLINE: not spawned yet this boot, waiting in RETRY, or being restored (the lists saveProfiles writes). */
     static List<SmartAdventurers.Profile> waiting() {
         List<SmartAdventurers.Profile> w = new ArrayList<>();
@@ -318,15 +331,54 @@ public final class CoinWatch implements StartupListener {
     /** boot1 (log only, once a boot): the first read with every remembered profile spawned; compare with "boot book" and the last "shutdown total". */
     static void rosterLine(long now) {
         if (rosterSaid || SmartAdventurers.spawned <= 0 || !waiting().isEmpty()) return;
+        if (!writeOffFirst()) return; // w74: the dead-name write-off first, so the start figure holds no coins it later deletes
         rosterSaid = true; long[] t = total(null, false); long owed = 0; for (Long v : Ledger.Wallet.OFFLINE.values()) if (v != null) owed += v;
         log("boot roster in: total " + t[0] + " gp, " + t[1] + " bots (owed " + owed + " gp of it), " + (now - Ledger.bootAt) / 60_000L + " min after boot");
     }
+    /**
+     * w65 (the test notes): gems2/potions2 failed on a "fell 70% in an hour" ALARM their OFF twins showed too. With
+     * -Dclerk.bootFair the first total counts the profiles still waiting to spawn at their saved coins, and -Dsmartbots.seed.coins
+     * then resets each purse as the bot spawns, so the baseline was a pre-seed total. While a coin seed is active (Seed.ON, never on
+     * live) the baseline waits until every roster profile has been through Seed.apply, at most -Dcoinwatch.seedBaselineMaxMin
+     * (default 60) after start. -Dcoinwatch.seedBaseline=false = the baseline as before. No seed = no change.
+     */
+    static final boolean SEED_BASE = !"false".equalsIgnoreCase(System.getProperty("coinwatch.seedBaseline", "true"));
+    static final long SEED_MAX_MS = Math.max(1L, Long.getLong("coinwatch.seedBaselineMaxMin", 60L)) * 60_000L;
+    static volatile boolean seedHeld, seedSaid;
+    /** Pure: hold the baseline? seedCoins < 0 = no coin seed (never hold); else while fewer bots are seeded than the roster holds, until maxMs. */
+    static boolean seedHold(long seedCoins, int seeded, int roster, long sinceMs, long maxMs) { return seedCoins >= 0 && seeded < roster && sinceMs < maxMs; }
+
+    /**
+     * w74 (the test notes): -Dcoinwatch.writeOffFirst (default false since the 11-30 review; farm runners set it true). The boot roster line and the baseline wait until
+     * Ledger's dead-name write-off may run (15 min after boot), run it, then take their totals, so the ~40-50k a farm world
+     * inherits as coins owed to dead names is out of both start figures instead of showing up as a drop an hour later.
+     * The baseline is the alarm's reference, so this can move live alarm math (a later baseline, without the owed coins): hence
+     * the switch. false = as before (the write-off happens in the first clerk round after 15 min, after the start figures).
+     */
+    static volatile boolean WRITE_OFF_FIRST = Boolean.getBoolean("coinwatch.writeOffFirst"); // main-session review 11-30: default OFF so live alarm math is unchanged; farm runners pass =true
+    static volatile boolean writtenOffFirst;
+    static boolean writeOffFirst() { return writeOffFirst(null); }
+    /** true = go ahead (the write-off has run, or the switch is off); false = too early, wait. keep = test hook (null = Ledger's rule). */
+    static boolean writeOffFirst(java.util.function.Predicate<String> keep) {
+        if (!WRITE_OFF_FIRST || writtenOffFirst) return true;
+        long r; synchronized (Ledger.class) { r = Ledger.writeOffDead(true, keep); }
+        if (r < 0) return false;
+        writtenOffFirst = true;
+        return true;
+    }
+
     static void tick(long now) {
         try { rosterLine(now); } catch (Throwable ignored) { }
         if (baseline < 0) {
             if (now - started < WARM_MS) return;
+            if (!writeOffFirst()) return; // w74: see WRITE_OFF_FIRST
             long[] t = total();
             if (t[1] == 0 && t[0] == 0) return; // no bots loaded yet: try again next minute
+            if (SEED_BASE && Seed.ON && Seed.COINS >= 0) { // w65: a coin seed resets every purse at spawn; wait until the whole roster is seeded (farm worlds only: Seed.ON is refused on live)
+                int seeded = Seed.INDEX.size(), roster = (int) total(null, true)[1];
+                if (seedHold(Seed.COINS, seeded, roster, now - started, SEED_MAX_MS)) { if (!seedHeld) { seedHeld = true; log("seed hold: the baseline waits for the coin seed (" + seeded + " of " + roster + " bots seeded, at most " + SEED_MAX_MS / 60_000L + " min)"); } return; }
+                if (!seedSaid) { seedSaid = true; log("seed hold over: " + seeded + " of " + roster + " bots seeded, " + (now - started) / 60_000L + " min after start" + (seeded < roster ? " (timed out)" : "")); t = total(); }
+            }
             String ready = baselineReady(now, (int) t[1], fleet()); // P38 L7 (a): fleet reached or the count held 3 samples (was: held for one minute)
             if (ready == null) return;
             baseline = t[0]; baselineBots = (int) t[1]; baselineAt = now; prevTotal = t[0]; prevBots = (int) t[1]; lastCheckAt = now; lastLogAt = now;
@@ -370,6 +422,7 @@ public final class CoinWatch implements StartupListener {
             boolean poorNow = poorDue(now, lastPoorAt, POOR_MS); List<Object[]> each = poorNow ? new ArrayList<>() : null;
             long[] t = total(each); long cur = t[0]; int bots = (int) t[1];
             StringBuilder line = new StringBuilder("total ").append(cur).append(" gp, ").append(bots).append(" bots, baseline ").append(baseline).append(" gp (").append(pct(baseline, cur)).append(")");
+            if (W118LeftLine.ON) line.append(goneTail()); // w118 fix1 (-Dcoinwatch.leftLine): ", gone K bots G gp, r3=..."; off: the line as it was
             if (hourly) {
                 checks++;
                 long prev = prevTotal; int pb = prevBots;

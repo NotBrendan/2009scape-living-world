@@ -85,7 +85,7 @@ public final class TestP69Sqlite {
         slow.join();
         long waits = SQLiteProvider.lockWaits - w0;
         boolean after = fastStart.get() >= slowEnd.get() && slowEnd.get() > 0;
-        if (wal) check("L timed lock (warn " + SQLiteProvider.LOCK_WARN_MS + " ms): waited and logged " + waits + "x, ran after the holder " + after, after && waits >= 1);
+        if (wal) check("L timed lock (warn " + SQLiteProvider.LOCK_WARN_MS + " ms): waited and logged " + waits + "x, ran after the holder " + after, after && (SQLiteProvider.LOCK_WARN_MS < 1_000 ? waits >= 1 : waits == 0)); // w53: the 1 s hold logs a wait only under a warn below 1 s (-Dsqlite.lockWarnMs=300 in the header); run-units uses the live default 10 s
         else check("L flag off: jar tryLock path unchanged (lockWaits " + waits + "), ran after the holder " + after, after && waits == 0);
 
         System.out.println("[TestP69Sqlite] RESULT " + (fail == 0 ? "PASS" : "FAIL") + " " + pass + "/" + (pass + fail) + " wal=" + wal);

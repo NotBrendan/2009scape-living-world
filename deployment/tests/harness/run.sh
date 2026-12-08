@@ -2,7 +2,7 @@
 # usage: run.sh <logname> <builddir> [java -D flags...]   (stop with: stop.sh)   Env: see env.sh. KEEP=1 skips the data reset.
 . "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 LOG=$1; B=${2:-$ME/qbuild}; shift 2
-# one server per world: a second one would share the console tail and the SQLite lock (batch 18 spare PC, 05:30 UTC)
+# one server per world: a second one would share the console tail and the SQLite lock (batch 18 test PC, 05:30 UTC)
 if [ -n "$GAME_PORT" ] && port_listening "$GAME_PORT"; then echo "run.sh: port $GAME_PORT already listening, a server is still up on this world; refusing" >&2; exit 1; fi
 : > "$ME/qt/console.txt"
 if [ -z "$KEEP" ]; then rm -rf "$ME/qt/game/data/eco" "$ME/qt/game/data/quests"; cp -r "$ME/eco-pristine" "$ME/qt/game/data/eco"; cp -r "$ME/quests-pristine" "$ME/qt/game/data/quests"; cp "$ME/smartbots-pristine.json" "$ME/qt/game/data/smartbots.json"; fi

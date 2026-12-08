@@ -44,6 +44,7 @@ public final class NavPlanner {
     }
 
     static boolean isToll(int u, int v) {
+        if (W57Sync.NAV) return W57Sync.isToll(tollA, tollB, u, v); // w57 bots.sync.nav (G5.6)
         int[] a = tollA, b = tollB;
         for (int i = 0; i < a.length; i++) if (a[i] == u && b[i] == v || a[i] == v && b[i] == u) return true;
         return false;
@@ -409,6 +410,7 @@ public final class NavPlanner {
 
     /** Is there any walkable connection at all (for pre-flight)? */
     public static boolean reachable(Location from, Location to) {
+        if (W57Sync.NAV) return W57Sync.reachable(from, to); // w57 bots.sync.nav (G5.6): guarded like plan()
         if (!built || from == null || to == null || from.getZ() != 0 || to.getZ() != 0) return false;
         Location[] e = ends(from, to); // batch 20 B2
         if (e == null) return false;

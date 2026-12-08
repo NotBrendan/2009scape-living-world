@@ -715,7 +715,7 @@ final class OffGround {
                 String res = down ? "down (underground)" : up ? "up (to surface)" : moved ? (here.getZ() > before.getZ() ? "up" : here.getZ() < before.getZ() ? "down" : "moved") : "nothing (dialog or locked?)";
                 try { stairs(bot, obj, option, before, here, res); } catch (Throwable t) { System.out.println("[OffGround] stairs.jsonl: " + t); }
                 Fill f = null;
-                if (moved && (wild(here.getX(), here.getY()) || boss(here.getX(), here.getY()))) res += "; Wilderness or boss area: left at once";
+                if (moved && (wild(here.getX(), here.getY()) || boss(here.getX(), here.getY()))) { res += "; Wilderness or boss area: left at once"; if (W55Safe.OFF_GROUND) { W55Safe.offGroundLeft(bot, before, here); record(bot, cand, obj, option, before, here, true, res, null); visits++; lastKey = null; cand = null; nextThink = now + 2_000; return; } } // w55 bots.safe.offGround (G17a)
                 else if (moved) {
                     f = fill(here, 2500, 48);
                     Object[] dz = danger(here, level, 48, f.seen, true); // batch 18 rc3: aggressive NPCs above its level in what it can reach: leave at once

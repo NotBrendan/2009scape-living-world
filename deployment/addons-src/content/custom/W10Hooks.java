@@ -102,11 +102,13 @@ final class W10Hooks {
             cost[i] = W10Skills.castCost(MarketBrain.chargePrice(r[2]), MarketBrain.chargePrice(W10Skills.COAL), r[3], MarketBrain.chargePrice(W10Skills.NATURE), MarketBrain.chargePrice(W10Skills.FIRE), staff); // w13d BUG-1: cost and ceiling at the charged price
         }
         int row = W10Skills.heatRow(m, s, oreStock, coal, glut, cost, barPrice);
+        int heatMax = W10Skills.HEAT_MAX; long budgetLoss = 0; // w91 (-Dbots.magic.superheat.budget): budgetLoss > 0 = a cast past the ceiling, inside the gp/h loss caps
+        if (row < 0 && W91HeatBudget.ON) { int br = W91HeatBudget.row(W10Skills.heatRowShort(m, s, oreStock, coal, glut, cost, barPrice), s, W10Skills.HEAT_ROWS); if (br >= 0) { long lp = W91HeatBudget.lossPer(cost[br], barPrice[br]); int bc = W91HeatBudget.casts(p.getUsername(), now, lp); if (bc >= W190PoorCast.budgetMin()) { row = br; budgetLoss = lp; heatMax = Math.min(heatMax, bc); } else W91HeatBudget.heatBudgetCapHit++; } }
         if (row < 0) { W10Skills.heatNoPick++; W10Skills.heatWhy(W10Skills.heatRowShort(m, s, oreStock, coal, glut, cost, barPrice)); return; } // w24: the reason, for the hourly line only
         int[] r = W10Skills.HEAT_ROWS[row];
         long before = Ledger.Wallet.coins(p);
-        int n = W10Skills.heatQty(oreStock[row] - W10Skills.HEAT_FLOOR, coal - W10Skills.HEAT_FLOOR, r[3], nat - W10Skills.HEAT_FLOOR, fire - W10Skills.HEAT_FLOOR, staff, W10Skills.HEAT_HOUR.left(now), before, cost[row], W10Skills.HEAT_MAX);
-        if (n <= 0 || !b.w8Room(W10Skills.NATURE, n) || !staff && !b.w8Room(W10Skills.FIRE, n * W10Skills.FIRES) || r[3] > 0 && !b.w8Room(W10Skills.COAL, n * r[3]) || !b.w8Room(r[2], n)) { W10Skills.heatCapped++; W10Skills.heatWhy(n <= 0 ? W10Skills.heatShort(oreStock[row] - W10Skills.HEAT_FLOOR, coal - W10Skills.HEAT_FLOOR, r[3], nat - W10Skills.HEAT_FLOOR, fire - W10Skills.HEAT_FLOOR, staff, W10Skills.HEAT_HOUR.left(now), before, cost[row], W10Skills.HEAT_MAX) : W10Skills.WHY_ROOM); return; } // w24
+        int n = W190PoorCast.heat(budgetLoss > 0, oreStock[row] - W10Skills.HEAT_FLOOR, coal - W10Skills.HEAT_FLOOR, r[3], nat - W10Skills.HEAT_FLOOR, fire - W10Skills.HEAT_FLOOR, staff, W10Skills.HEAT_HOUR.left(now), before, cost[row], heatMax);
+        if (n <= 0 || !b.w8Room(W10Skills.NATURE, n) || !staff && !b.w8Room(W10Skills.FIRE, n * W10Skills.FIRES) || r[3] > 0 && !b.w8Room(W10Skills.COAL, n * r[3]) || !b.w8Room(r[2], n)) { W10Skills.heatCapped++; W10Skills.heatWhy(n <= 0 ? W10Skills.heatShort(oreStock[row] - W10Skills.HEAT_FLOOR, coal - W10Skills.HEAT_FLOOR, r[3], nat - W10Skills.HEAT_FLOOR, fire - W10Skills.HEAT_FLOOR, staff, W10Skills.HEAT_HOUR.left(now), before, cost[row], heatMax) : W10Skills.WHY_ROOM); return; } // w24
         // runes first, then coal, then ore: each into the bank, so what the next step can't match stays the bot's own
         // k counts only units bought for these casts: the bot's own runes, coal and ore in the bank are never used up here
         int k = Math.min(n, buy(b, W10Skills.NATURE, n, "superheat"));
@@ -124,8 +126,9 @@ final class W10Hooks {
         Ledger.supply(p, r[0], k); // on the Exchange as this bot's goods (it is paid when they sell)
         try { p.getSkills().addExperience(Skills.MAGIC, k * W10Skills.HEAT_XP10 / 10.0, true); p.getSkills().addExperience(Skills.SMITHING, k * r[4] / 10.0, true); } catch (Throwable ignored) { }
         W10Skills.HEAT_HOUR.use(now, k);
+        if (budgetLoss > 0) W91HeatBudget.cast(p.getUsername(), now, k, budgetLoss); // w91
         W10Skills.heatRuns++; W10Skills.heatBars += k;
-        if (W10Skills.HEAT_LINES.ok(now)) System.out.println("[W10] " + p.getUsername() + " superheat: " + k + " x " + MarketBrain.name(r[2]).toLowerCase(Locale.ROOT) + " into " + MarketBrain.name(r[0]).toLowerCase(Locale.ROOT) + " for the Exchange (Magic " + m + ", Smithing " + s + (staff ? ", fire staff" : "") + ", " + spent + " gp to bot stock, fleet hour " + W10Skills.HEAT_HOUR.used(now) + "/" + W10Skills.HEAT_HOUR.cap + ")");
+        if (W10Skills.HEAT_LINES.ok(now)) System.out.println("[W10] " + p.getUsername() + " superheat: " + k + " x " + MarketBrain.name(r[2]).toLowerCase(Locale.ROOT) + " into " + MarketBrain.name(r[0]).toLowerCase(Locale.ROOT) + " for the Exchange (Magic " + m + ", Smithing " + s + (staff ? ", fire staff" : "") + ", " + spent + " gp to bot stock, fleet hour " + W10Skills.HEAT_HOUR.used(now) + "/" + W10Skills.HEAT_HOUR.cap + (budgetLoss > 0 ? ", budget loss " + k * budgetLoss + " gp" : "") + ")");
         final Player fp = p; final int casts = Math.min(k, 27);
         core.game.world.GameWorld.getPulser().submit(new core.game.system.task.Pulse(2) { int i; @Override public boolean pulse() { try { fp.getAnimator().animate(new core.game.world.update.flag.context.Animation(725)); fp.graphics(new core.game.world.update.flag.context.Graphics(148, 96)); } catch (Throwable ignored) { } return ++i >= casts; } });
         final int fb = r[0];

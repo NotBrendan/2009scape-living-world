@@ -91,7 +91,7 @@ final class W13Duradel {
 
     /** w33: Karamja east of the Brimhaven fence (Musa Point side). Offline (p38-navport.py, nav-p0.bin, edge 2815/2816,3182-3183
      *  sealed): the 4376 tiles the gate cuts off from the cart all lie in this box, and no tile of the cart's side does. Bots do
-     *  not get through that gate (results/w30-nature.md), so from here the cart is as far as from the mainland. */
+     *  not get through that gate (the test notes), so from here the cart is as far as from the mainland. */
     static boolean eastOfGate(int x, int y, int z) { return z == 0 && x >= 2816 && x <= 2960 && y >= 3138 && y <= 3206; }
 
     /** w33: the errand walk has no way to the cart: the sea lies between (w26: both errands ended "no corridor" and gave up at the

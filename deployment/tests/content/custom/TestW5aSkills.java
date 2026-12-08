@@ -50,7 +50,7 @@ public final class TestW5aSkills {
                         && W5aSkills.harpoonFish(false, true, harpoon) == harpoon && W5aSkills.SHARK_LEVEL == 76 && W5aSkills.HARPOON_LEVEL == 35 && W5aSkills.SHARK_CAP >= 1 && W5aSkills.SHARK_CAP <= 4
                         && W5aSkills.spotRule(false, true) == 0 && W5aSkills.spotOk(0, true) && W5aSkills.spotOk(0, false) && W5aSkills.spotOk(1, true) && !W5aSkills.spotOk(1, false) && !W5aSkills.spotOk(2, true) && W5aSkills.spotOk(2, false));
         check("1 fish wiring: JOBS adds the shark row behind SHARK, jobWeight/capacity/crowd/start/nearestNpc/variant hooks, old lines kept",
-                all(sa, "if (W5aSkills.SHARK && task == AfkTasks.Task.HARPOON) {", "Job s = new Job(task, skill, W5aSkills.SHARK_LEVEL);",
+                all(sa, "if (Boolean.getBoolean(\"bots.fish.shark\") && W5aSkills.SHARK && task == AfkTasks.Task.HARPOON) {", "Job s = new Job(task, skill, W5aSkills.SHARK_LEVEL);",
                         "if (W5aSkills.SHARK && j.prodOv != null) return W5aSkills.fishWeight(", "for (int id : j.task.products) if (id != 995 && !MarketBrain.isSurplus(id)) w = Math.max(w, MarketBrain.bounty(id));",
                         "if (W5aSkills.SHARK && j.sharkRow) return W5aSkills.SHARK_CAP;", "int busy = j.hunt != null ? crowdHunt(j.hunt) : W5aSkills.SHARK ? crowdJob(j) : crowd(j.task);",
                         "if (W5aSkills.SHARK && job.sharkRow) { spotAt = AfkTasks.CATH_BIGNET.at;", "int[] products() { return hunt != null ? hunt.products : prodOv != null ? prodOv : task.products; }")

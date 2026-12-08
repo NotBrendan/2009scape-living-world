@@ -34,7 +34,7 @@ public class TestNavLocked {
     static boolean doorEdge(int t, int bit) { if ((t & DOOR) == 0) return false; int w = t & 30; return ((w != 0 ? w : 30) & bit) != 0; }
 
     public static void main(String[] args) throws Exception {
-        check("D", !NavLocked.ON, "flag off by default");
+        check("D", NavLocked.ON == Boolean.getBoolean("bots.slayer.batsFix"), "flag matches -Dbots.slayer.batsFix (off by default)"); // w53: branch on the flag (bots.slayer.batsFix is live)
         int x0 = 3200, y0 = 3400, w = 128, h = 64;
         byte[] g = new byte[w * h];
         for (int i = 0; i < g.length; i++) g[i] = (byte) ((i * 7) % 31 == 0 ? 2 : 0);

@@ -30,7 +30,7 @@ public class TestP51Quests {
         if (up < 0 || ber < 0) { bad++; System.out.println("RESULT romeo steps missing " + up + " " + ber); }
         if (rf ? msg != up - 1 : msg != -1) { bad++; System.out.println("RESULT message step at " + msg + ", Juliet at " + up); }
         if (rf ? pot != ber - 1 : pot != -1) { bad++; System.out.println("RESULT potion step at " + pot + ", berries at " + ber); }
-        if (r.steps.size() != (rf ? 22 : 20)) { bad++; System.out.println("RESULT romeo steps " + r.steps.size()); }
+        if (r.steps.size() != (rf ? 24 : 20)) /* w53: romeoFix adds 4 steps (message, potion, two downstairs); the old 22 predates the downstairs steps */ { bad++; System.out.println("RESULT romeo steps " + r.steps.size()); }
 
         System.out.println("[TestP51Quests] arravFix " + af + " romeoFix " + rf + ": arrav steps " + s.steps.size() + ", romeo steps " + r.steps.size() + ", " + (bad == 0 ? "PASS" : "FAIL " + bad));
     }

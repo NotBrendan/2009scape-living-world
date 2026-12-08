@@ -23,7 +23,8 @@ public class TestP47Goblin {
         if (!"NORMAL".equals(nextFor(0))) { bad++; System.out.println("RESULT varp 0 asks for " + nextFor(0) + " (expected NORMAL: the stall's cause)"); }
         if (QuestGoblinDiplomacy.colourFor(0) != -1 || QuestGoblinDiplomacy.colourFor(100) != -1) { bad++; System.out.println("RESULT colourFor touches stage 0/100"); }
         QuestScript s = QuestGoblinDiplomacy.build();
-        if (s.steps.size() != 27) { bad++; System.out.println("RESULT steps " + s.steps.size() + " want 27 (saved checkpoints index steps)"); }
+        int wantSteps = QuestGoblinDiplomacy.FIX ? 30 : 27; // w53: quest.goblinFix (live) adds the 3 bank Collect steps (quest2)
+        if (s.steps.size() != wantSteps) { bad++; System.out.println("RESULT steps " + s.steps.size() + " want " + wantSteps + " (saved checkpoints index steps)"); }
         System.out.println("[TestP47Goblin] flag " + QuestGoblinDiplomacy.FIX + ": steps " + s.steps.size() + ", " + (bad == 0 ? "PASS" : "FAIL " + bad));
     }
 

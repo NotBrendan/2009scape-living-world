@@ -138,6 +138,7 @@ public final class RouteMap implements StartupListener {
     static Edge edge(int c, int dir, boolean make) {
         Edge[] es = EDGES.get(c);
         if (es == null) { if (!make) return null; es = new Edge[8]; Edge[] prev = EDGES.putIfAbsent(c, es); if (prev != null) es = prev; }
+        if (W57Sync.ROUTES && es[dir] == null && make) es[dir] = W57Sync.newEdge(); // w57 review (G5.5): fields set under the edge's lock before the array store, so save() (locks it) never reads 0/0 Agility gates
         if (es[dir] == null && make) es[dir] = new Edge();
         return es[dir];
     }
@@ -329,6 +330,7 @@ public final class RouteMap implements StartupListener {
             if (st == 0) return here;
             if (st == 2) return null;
             i = (Integer) use[2] + 1; pl[2] = i;
+            if (W55Safe.ROUTE_IDX && W55Safe.staleIdx(i, route.size())) { W55Safe.routeIdx(p, i, route.size()); PLANS.remove(k); return null; } // w55 bots.safe.routeIdx (G17b)
         }
         while (i < route.size() - 1 && (route.get(i).getDistance(here) < 6 || cutCorner(route, i, here)) && (rt == null || !rt.portals.containsKey(i))) i++; // passed it (or cut the corner past it: it used to send the bot back)
         if (rt != null && rt.portals.containsKey(i)) { // the next step is a shortcut: walk to it, then use it like a player
@@ -472,7 +474,7 @@ public final class RouteMap implements StartupListener {
         }
         File tiles = new File(dir(), "tiles.json");
         if (tiles.exists()) {
-            JSONObject t = (JSONObject) new JSONParser().parse(new FileReader(tiles));
+            JSONObject t = (JSONObject) (W54Fix.PERSIST ? W54Fix.parseJson(new JSONParser(), tiles) : new JSONParser().parse(new FileReader(tiles))) /* w54 G16 (-Dbots.fix.persist) */;
             for (Object k : t.keySet()) { String[] a = String.valueOf(k).split(","); if (a.length < 3 || !"0".equals(a[2])) continue; visit(Integer.parseInt(a[0]), Integer.parseInt(a[1]), ((Number) t.get(k)).intValue()); }
         }
         File doors = new File(dir(), "doors.jsonl");
@@ -496,7 +498,7 @@ public final class RouteMap implements StartupListener {
      */
     static void decay() {
         boolean walls = ++decayRounds % 144 == 0;
-        for (Edge[] es : EDGES.values()) for (Edge e : es) if (e != null && e.ok == 0 && e.fail > 0 && (e.fail < 10 || walls)) synchronized (e) { e.fail--; }
+        if (W57Sync.ROUTES) W57Sync.decay(EDGES, walls); else for (Edge[] es : EDGES.values()) for (Edge e : es) if (e != null && e.ok == 0 && e.fail > 0 && (e.fail < 10 || walls)) synchronized (e) { e.fail--; }
     }
 
     static volatile boolean SAVE_OK = true;
@@ -510,7 +512,7 @@ public final class RouteMap implements StartupListener {
         JSONObject es = new JSONObject();
         for (Map.Entry<Integer, Edge[]> e : EDGES.entrySet()) {
             JSONArray arr = new JSONArray();
-            for (Edge x : e.getValue()) { if (x == null) { arr.add(null); continue; } JSONArray v = new JSONArray(); v.add(x.ok); v.add(x.fail); v.add(x.ticks); v.add(x.minAgiOk); v.add(x.maxAgiFail); arr.add(v); }
+            for (Edge x : e.getValue()) { if (x == null) { arr.add(null); continue; } if (W57Sync.ROUTES) { arr.add(W57Sync.edgeRow(x)); continue; } JSONArray v = new JSONArray(); v.add(x.ok); v.add(x.fail); v.add(x.ticks); v.add(x.minAgiOk); v.add(x.maxAgiFail); arr.add(v); }
             es.put(String.valueOf(e.getKey()), arr);
         }
         JSONObject best = new JSONObject();
@@ -528,7 +530,7 @@ public final class RouteMap implements StartupListener {
     static boolean load() throws Exception {
         File f = file();
         if (!f.exists()) return false;
-        JSONObject root = (JSONObject) new JSONParser().parse(new FileReader(f));
+        JSONObject root = (JSONObject) (W54Fix.PERSIST ? W54Fix.parseJson(new JSONParser(), f) : new JSONParser().parse(new FileReader(f))) /* w54 G16 (-Dbots.fix.persist) */;
         JSONObject es = (JSONObject) root.get("edges");
         for (Object k : es.keySet()) {
             JSONArray arr = (JSONArray) es.get(k); Edge[] edges = new Edge[8];

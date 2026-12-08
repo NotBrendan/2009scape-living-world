@@ -10,7 +10,7 @@ import core.game.world.repository.Repository;
 
 /**
  * Trial only (-Dtest.tickprobe=true, optional -Dtickprobe.sec=60): tick time and bot-script starvation for soaks and the survey
- * farm (spare PC, batch 18). A Pulse submitted at startup runs early in PulseRunner.updateAll; a TickListener (put first, ahead of the engine's GBCTick that zeroes the bot counter) runs after every
+ * farm (test PC, batch 18). A Pulse submitted at startup runs early in PulseRunner.updateAll; a TickListener (put first, ahead of the engine's GBCTick that zeroes the bot counter) runs after every
  * pulse of the tick (MajorUpdateWorker.handleTickActions: packets, pulses, tick listeners, update sequence). Per window it prints
  * "[TickProbe] ..." with: tick interval avg/max (600 ms is on time), pulse-phase ms avg/max (early pulse -> listener, the bulk of a
  * tick's work), bot scripts triggered per tick avg/max (GeneralBotCreator's counter, read after every pulse ran) and the ticks

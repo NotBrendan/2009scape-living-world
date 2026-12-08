@@ -165,7 +165,7 @@ public final class TestW7cSkills {
         check("T wiring (AfkTasks): two tasks after the stalls, hidden from the players' words, key lookup and lists; products through ardyProducts; spots and levels only with the flag",
                 all(at, "MASTER_FARMER(W7cSkills.KEY_MASTER, \"Master farmers\", Kind.THIEVE, names(\"Master Farmer\"), \"Pickpocket\", W7cSkills.ardyProducts(W7cSkills.THIEVE_ARDY, W7cSkills.KEY_MASTER, W7cSkills.MASTER_LOOT), null),",
                         "KNIGHT(W7cSkills.KEY_KNIGHT, \"Knights of Ardougne\", Kind.THIEVE, names(\"Knight of Ardougne\"), \"Pickpocket\", W7cSkills.ardyProducts(W7cSkills.THIEVE_ARDY, W7cSkills.KEY_KNIGHT, ids(COINS)), null);",
-                        "this.products = products == null && kind == Kind.STALL ? W5bSkills.stallProducts(W5bSkills.STALLS, key) : products;",
+                        "this.products = products == null && kind == Kind.STALL ? (Boolean.getBoolean(\"bots.thieve.stalls\") ? W5bSkills.stallProducts(W5bSkills.STALLS, key) : null) : products;",
                         "if (t.key.equalsIgnoreCase(key) && !W7cSkills.ardyKey(t.key)) return t;",
                         "for (Task t : Task.values()) if (!W7cSkills.ardyKey(t.key)) WORDS.put(t.key, t);",
                         "if (inGroup(t, g) && !W7cSkills.ardyKey(t.key)) n++;", "if (!inGroup(t, g) || W7cSkills.ardyKey(t.key)) continue;",

@@ -29,7 +29,7 @@ public final class TestW6Magic {
         boolean[] st = {W6Magic.TELE, W6Magic.ALCH_ALL, W6Magic.ANY_STAFF};
         boolean follow = true; int on = 0; for (int i = 0; i < keys.length; i++) { if (st[i] != Boolean.getBoolean(keys[i])) follow = false; if (st[i]) on++; }
         check("F flags: 3 statics follow their -D properties (" + on + " on), anyOn " + W6Magic.anyOn() + ", line: " + W6Magic.line(0, 150_000),
-                follow && W6Magic.anyOn() == (on > 0) && W6Magic.line(0, 150_000).startsWith("[W6Magic] on=[") && W6Magic.line(12, 150_000).contains("alchDay=12/150000"));
+                follow && W6Magic.anyOn() == (on > 0 || W104StrikeBolt.ON) && W6Magic.line(0, 150_000).startsWith("[W6Magic] on=[") && W6Magic.line(12, 150_000).contains("alchDay=12/150000"));
 
         // 1 teleport: level gate, rune counts, staff rune free, prefer a row it holds the runes for
         Map<Integer, Integer> bag = new HashMap<>();
@@ -78,7 +78,7 @@ public final class TestW6Magic {
         check("H hourly: MarketBrain prints W6Magic.line on its own timer only with a flag on",
                 all(mb, "if (W6Magic.anyOn()) TIMER.schedule(", "System.out.println(W6Magic.line(Ledger.alchedToday, Ledger.ALCH_DAILY_CAP));"));
 
-        // t62 review fixes (results/t62-audit.md item 5)
+        // t62 review fixes (the test notes item 5)
         int[][] rr = {{563, 1}, {556, 3}};
         boolean ah = W6Magic.allHeld(rr, id -> id == 563 ? 1 : 3) && !W6Magic.allHeld(rr, id -> id == 563 ? 1 : 2) && !W6Magic.allHeld(rr, id -> 0);
         check("t62 fix 3 rule: allHeld needs every rune in full " + ah, ah);

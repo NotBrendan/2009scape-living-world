@@ -197,7 +197,7 @@ public final class AfkTasks implements StartupListener {
         Task(String key, String label, Kind kind, String[] targets, String option, int[] products, int[] tools) {
             this.key = key; this.label = label; this.kind = kind; this.targets = targets;
             this.option = option; this.tools = tools;
-            this.products = products == null && kind == Kind.STALL ? W5bSkills.stallProducts(W5bSkills.STALLS, key) : products; // W5b (-Dbots.thieve.stalls): the baker's and silk stalls get their engine loot, which lets bots take them as jobs (flag off: null, players only)
+            this.products = products == null && kind == Kind.STALL ? (Boolean.getBoolean("bots.thieve.stalls") ? W5bSkills.stallProducts(W5bSkills.STALLS, key) : null) : products; // w54 G15: stallProducts(false, k) is null, so W5bSkills is not loaded with its -D off; // W5b (-Dbots.thieve.stalls): the baker's and silk stalls get their engine loot, which lets bots take them as jobs (flag off: null, players only)
         }
 
         static Task byKey(String key) {
@@ -302,7 +302,7 @@ public final class AfkTasks implements StartupListener {
         SPOTS.put(Task.MAPLE, new Spot[]{SEERS_MAPLE});
         SPOTS.put(Task.YEW, new Spot[]{EDGE_YEW, FALA_YEW});
         SPOTS.put(Task.MAGIC, new Spot[]{SEERS_MAGIC});
-        if (W13aSkills.TREES2) try { W13aHooks.trees2(SPOTS); } catch (Throwable t) { System.out.println("[W13a] trees2 spots skipped: " + t); } // W13a (-Dbots.wc.trees2): more willow / yew spots
+        if (Boolean.getBoolean("bots.wc.trees2") && W13aSkills.TREES2) try { W13aHooks.trees2(SPOTS); } catch (Throwable t) { System.out.println("[W13a] trees2 spots skipped: " + t); } // W13a (-Dbots.wc.trees2): more willow / yew spots; w54 G15: W13aSkills not loaded here with its -D off
         SPOTS.put(Task.BEST_TREE, new Spot[]{DRAY, LUMTREES});
         SPOTS.put(Task.NET, new Spot[]{DRAY_FISH}); // pathing review 10-23 T-2: not Catherby (a small-net runner there caught nothing in 3 minutes on the trial server; cause not found)
         SPOTS.put(Task.BIG_NET, new Spot[]{CATH_BIGNET}); // P76 D3
@@ -310,6 +310,7 @@ public final class AfkTasks implements StartupListener {
         SPOTS.put(Task.LURE, new Spot[]{BARB_FISH, LUM_FISH});
         SPOTS.put(Task.CAGE, new Spot[]{CATH_FISH});
         SPOTS.put(Task.HARPOON, new Spot[]{CATH_FISH});
+        if (Boolean.getBoolean("bots.fish.ladder")) { Spot w44 = sp("the Musa Point fishing dock", 2924, 3179); SPOTS.put(Task.CAGE, new Spot[]{CATH_FISH, w44}); SPOTS.put(Task.HARPOON, new Spot[]{CATH_FISH, w44}); } // w44-fish (-Dbots.fish.ladder): lobster, tuna and swordfish from Karamja by the Port Sarim boat (W44Fish.KARA_X/Y; the property is read here so no other class is initialised)
         for (Task t : new Task[]{Task.COW, Task.COWHIDES, Task.BEEF}) SPOTS.put(t, new Spot[]{LUM_COWS, FAL_COWS});
         for (Task t : new Task[]{Task.CHICKEN, Task.FEATHERS, Task.RAW_CHICKEN}) SPOTS.put(t, new Spot[]{LUM_CHICK}); // the Falador coop is fenced: bots stood at its wall (4 watchdog rescues in 49 min, audit §13)
         SPOTS.put(Task.GOBLIN, new Spot[]{LUM_GOB});
@@ -1830,6 +1831,7 @@ public final class AfkTasks implements StartupListener {
             System.out.println("[AfkTasks] " + p.getUsername() + " finished: " + why + " (" + collected + " collected, " + barsMade + " bars)");
             Seed.trip(p, kills, startedAt, label()); Scen.finish(p, why); // W0 A0: scenario kill line; W8: scenario stall/pocket count (seed flags on only)
             if (p.isArtificial() && task.kind == Kind.FIGHT && SmartAdventurers.styleOf(p) != SmartAdventurers.MELEE) try { styleTrip = styleTripLine(why); System.out.println(styleTrip); } catch (Throwable ignored) { } // train-5 F5
+            if (W41Magic.ON && p.isArtificial() && task.kind == Kind.FIGHT) try { SmartAdventurers.w41TripEnd(p, (int) (p.getSkills().getExperience(Skills.MAGIC) - startXp[Skills.MAGIC]), why); } catch (Throwable ignored) { } // w41-magic (-Dbots.magic.ladder): one line per cast batch
             if (p.isArtificial() && task.kind == Kind.FIGHT) try { System.out.println(killRateLine(why)); if (FightRules.LOOT_AFTER && loot) System.out.println("[LootAfter] " + p.getUsername() + " task=" + task.name() + " attacks=" + kills + " kills=" + npcKills + " loot=" + collected + " heldSteps=" + lootHeld + " heldBeforeFirstAttack=" + lootHeldFirst + " pouches=" + famUsed); } catch (Throwable ignored) { } // W1 lane M: same line with combat familiars on or off; W2 lane M: the loot-after line (flag on only)
             if (magic != null) try { AfkMagic.end(this, why); } catch (Throwable ignored) { } // batch 25: the run's ECON line
             if (Watchdog.FAIL_ON && Watchdog.traced(p)) try { Failures.jobEnd(p, this, why); } catch (Throwable ignored) { } // batch 19c B2 (design 7): A's finish-reason table
@@ -1905,6 +1907,7 @@ public final class AfkTasks implements StartupListener {
                     Location f34 = nearestFurnace();
                     if (f34 != null) { W34Skills.smeltFirst(p.getUsername(), collected, stopAfter); mineBar = null; mineOre = -1; goTo(State.TO_FURNACE, f34); return; }
                 }
+                if (W56Follow.SPIN_AT_TARGET && W56Follow.spinFirst(true, p.isArtificial(), process == Process.SPIN, bank, state == State.WORK, nearestStation(Station.WHEEL) != null) && startProcess()) { W56Follow.spinTarget(p.getUsername(), collected, stopAfter); return; } // w56 (-Dbots.craft.spinAtTarget): the flax trip's target (14) came before the spin step, so the flax was banked raw; the wheel first, afterProcess then banks and the trip ends as before
                 if (bank && state == State.WORK && nearestBank() != null) { goTo(State.TO_BANK, nearestBank()); return; }
                 if (!bank || nearestBank() == null) { finish("Target reached."); return; }
             }
@@ -1957,7 +1960,7 @@ public final class AfkTasks implements StartupListener {
             noGainNoted = true;
             int sk = trainedSkill(), lvl = sk >= 0 ? p.getSkills().getStaticLevel(sk) : -1;
             boolean wrongLevel = false;
-            if (task.kind == Kind.TREE && targets() != null) { int need = 99; for (String n : targets()) need = Math.min(need, treeLevel(n)); wrongLevel = lvl >= 0 && lvl < need; } // [Fable] trees are the one task with a level table here
+            if (task.kind == Kind.TREE && targets() != null) { int need = 99; for (String n : targets()) need = Math.min(need, treeLevel(n)); wrongLevel = lvl >= 0 && lvl < need; } // trees are the one task with a level table here
             String sub = p.getInventory().isFull() ? "inventory-full" : task.tools != null && task.tools.length > 0 && !hasAny(p, task.tools) ? "wrong-tool" : wrongLevel ? "wrong-level"
                     : scanEmpty || last != null && last.startsWith("no ") || !triedSpots.isEmpty() ? "spot-depleted" : !notBusySeen ? "busy-stuck" : "unknown";
             java.util.List<Integer> held = new java.util.ArrayList<>();
@@ -1967,7 +1970,7 @@ public final class AfkTasks implements StartupListener {
                     "tools", held, "level", lvl, "spot", at, "inv", Watchdog.ctx("n", p.getInventory().itemCount(), "free", p.getInventory().freeSlots()));
             c.put("replay", Watchdog.ctx("kind", "job", "task", task.name(), "spot", at, "level", lvl, "tools", held));
             noGainFid = Watchdog.fev("skilling", p, "no_gain", code, sub, spot, c);
-            if (noGainFid != null) Watchdog.flog(p, code + " " + noGainFid + " (" + sub + ")"); // [Fable] design 7's ctx.noGainFid: the 19a failure() has no ctx, so the link rides in the log ring
+            if (noGainFid != null) Watchdog.flog(p, code + " " + noGainFid + " (" + sub + ")"); // design 7's ctx.noGainFid: the 19a failure() has no ctx, so the link rides in the log ring
         }
 
         /** The skill this task levels, or -1 when it has none (picking, ground items). */
@@ -2056,7 +2059,7 @@ public final class AfkTasks implements StartupListener {
             }
             scanEmpty = target == null; // batch 19c B2: no-gain's spot-depleted sub-code
             if (target == null) {
-                if (++noTargetTicks > (collected == 0 ? 20 : 110)) { noTargetTicks = 0; relocate(); return; } // respawns take a while
+                if (++noTargetTicks > (task.kind == Kind.STALL && p.isArtificial() && W43Thieve.ACTIVE ? W43Thieve.wait(true, collected == 0 ? 20 : 110) : collected == 0 ? 20 : 110)) { noTargetTicks = 0; relocate(); return; } // respawns take a while // w43-thieve (-Dbots.thieve.ladder): a bot waits out a slow stall (gem: 300 ticks)
                 if (++idleTicks > 6) { idleTicks = 0; api.randomWalkTo(spot, 4); }
                 return;
             }
@@ -2115,7 +2118,7 @@ public final class AfkTasks implements StartupListener {
          * eatIfNeeded/flee first (STALL counts there like THIEVE). True while stepping away or cooling off.
          */
         boolean stallCaught() {
-            if (p.isArtificial()) return false;
+            if (p.isArtificial() && !W43Thieve.ACTIVE) return false; // w43-thieve (-Dbots.thieve.ladder): a bot steps away from the guard too (a bot is on a stall only with bots.thieve.stalls on)
             int now = GameWorld.getTicks();
             boolean hit = p.inCombat() || !attackers().isEmpty();
             if (hit) {
@@ -2123,6 +2126,7 @@ public final class AfkTasks implements StartupListener {
                 else if (now - stallHitSince >= STALL_HIT_MAX) { finish("Attacked for " + (now - stallHitSince) + " ticks without a break at the stall; stopping. Try a stall that suits your level."); return true; } // P70 flaw 5: a persistent attacker kept hit true and STALL_CAUGHT_MAX only counts fresh catches
                 boolean again = stallStepping && !p.getWalkingQueue().isMoving() && now - stallStepTick > 10; // still chased once there: step again
                 if (!stallStepping || again) {
+                    if (!stallStepping && p.isArtificial()) W43Thieve.caught++; // w43-thieve: counter only (a bot gets here only with the flag on)
                     if (!stallStepping && ++stallCaughtN >= STALL_CAUGHT_MAX) { finish("Caught at the stall " + stallCaughtN + " times this run; try a stall that suits your level."); return true; }
                     if (!stallStepping) p.sendMessage("<col=ff0000>AFK: caught stealing, stepping away until it calms down.");
                     stallStepping = true; stallStepTick = now;
@@ -2986,6 +2990,7 @@ public final class AfkTasks implements StartupListener {
             }
             for (Map.Entry<Integer, Integer> w : worldById.entrySet()) { try { Ledger.supply(null, w.getKey(), w.getValue()); } catch (Throwable ignored) { } } // runner profiling 10-23
             if (W36Silent.TREES2 && p.isArtificial() && task != null && task.kind == Kind.TREE && !haulById.isEmpty()) w36Nest(p); // w36-silent2 (-Dbots.farming.trees2fire): every NEST_EVERY-th banked log haul finds a tree seed
+            if (W61Trees.FIX && p.isArtificial() && task != null && task.kind == Kind.TREE && !haulById.isEmpty()) W61Hooks.nestAfter(p); // w61 (-Dbots.farming.trees2fire.fix1): the nest seed to a bot that can plant it
             if (p.isArtificial() && SmartAdventurers.Brain.BROKE_JOB && !haulById.isEmpty() && Ledger.Wallet.coins(p) < SmartAdventurers.Brain.BROKE_LINE && brokeShopSale(p, haulById, priceById) > 0) haulById.clear(); // P40 B4: broke: the shop pays now
             // The whole haul per item type: offer it to whoever is in this bank first (Deals keeps it in the bank
             // meanwhile), otherwise it goes on the Exchange through the ledger.
@@ -2999,7 +3004,8 @@ public final class AfkTasks implements StartupListener {
             }
             if (coins > 0) {
                 int amt = (int) Math.min(Integer.MAX_VALUE, coins);
-                if (!bankC.add(new Item(COINS, amt))) p.getInventory().add(new Item(COINS, amt));
+                if (W52Coin.AFK_SELL_FIX) W52Coin.sellCoins(p, bankC, amt); // w52 (-Dbots.afk.sellFix): bank, else pack, else owed; never lost
+                else if (!bankC.add(new Item(COINS, amt))) p.getInventory().add(new Item(COINS, amt));
                 soldCoins += coins;
                 p.sendMessage("<col=0b5e1f>AFK: sold " + soldItems + " items for " + amt + " coins (" + soldCoins + " this session), coins are in your bank.");
                 if (overlay != null) overlay.setTitle("AFK: " + label() + " (" + soldCoins + " gp)");
@@ -3501,6 +3507,8 @@ public final class AfkTasks implements StartupListener {
 
         /** The step is done (nothing left it can use): deliver (design 2.3). */
         void afterProcess() {
+            if (W56Follow.SPIN_AT_TARGET && process == Process.SPIN && p.isArtificial()) W56Follow.spun(p.getUsername(), p.getInventory().getAmount(W56Follow.BOW_STRING), p.getLocation()); // w56 (-Dbots.craft.spinAtTarget): one "spun N" line per wheel stop, from the pack
+            if (W56Follow.SMITH_MADE && process == Process.SMITH && p.isArtificial()) W56Follow.smithMade(this, p); // w56 (-Dbots.smith.madeLine): the real count made at the anvil, log only
             processing = "smelt"; procStall = 0; procLastIn = -1; stationWalks = 0; stationScenery = null;
             lastCount = countProducts();
             if (task.kind == Kind.BANK || bank && !process.consumes()) {
@@ -3811,6 +3819,7 @@ public final class AfkTasks implements StartupListener {
             if (list != null) for (Spot s2 : list) {
                 if (triedSpots.contains(s2) || s2.at.getDistance(spot) < 12) continue;
                 if (s2.at.getX() >= 3268 && p.getLocation().getX() < 3268 && s2.at.getY() < 3330) continue; // behind the Al Kharid gate
+                if (W44Fish.ON && task.kind == Kind.FISH && acrossSea(p.getLocation(), s2.at)) continue; // w44-fish (-Dbots.fish.ladder) review 1: a dry dock never sends the fisher across the sea (Musa Point <-> Catherby, 267 tiles); it waits or ends as with one spot
                 double dist = s2.at.getDistance(p.getLocation());
                 if (dist < d) { d = dist; best = s2; }
             }
@@ -3997,6 +4006,7 @@ public final class AfkTasks implements StartupListener {
         boolean goTo(State s, Location where) {
             if (s == State.TO_SPOT && SmartAdventurers.legCooled(p, this)) { finish("Won't walk this leg again for now (stuck on it lately)."); return false; } // batch 26 fix 2: a looping runner never re-chooses, so check its leg here too
             try { NavWalker.shadow(p, where, "goTo " + s); } catch (Throwable ignored) { } // -Dnav.shadow: what the planner thinks of this walk
+            if (W117SeaRecheck.ON && s == State.TO_BANK && where != null) { Location bb = seaBoatBank(where); if (bb != null) where = bb; } // w117 fix3 (review M1): off Karamja, bank in boat range of Port Sarim (both crossings 30 gp)
             final Location asked = where; // batch 16 item6: where the trip carries on to once the boat lands
             boolean boatOk = !noBoat; noBoat = false; boat = null;
             state = s; dest = where; best = Double.MAX_VALUE; sinceProgress = 0; retries = 0; stallTeles = 0; // batch 22 B21-8
@@ -4008,6 +4018,7 @@ public final class AfkTasks implements StartupListener {
             Watchdog.ftrip(p, walkFrom); if (s == State.RETREAT) Watchdog.fdrv(p, Failures.DRV_FLEE); // batch 19a: the trip's start; a retreat is a flee (bots only, inside)
             p.getPulseManager().clear();
             underDest = null; upDest = null; // P90
+            if (W117SeaRecheck.ON) seaSkipLeg = false; // w117 fix2: a new walk asks the afford gate again
             boolean telePending = p.getProperties().getTeleportLocation() != null; // pathing review 10-23 A-4: flee()/recover() just paid for one (it lands next tick, so getLocation() is still the old tile)
             if (p.isArtificial() && where != null && essenceMine(p.getLocation()) && !essenceMine(where)) { // leaving through the portal to Aubury's shop
                 Bob.tele(p).getProperties().setTeleportLocation(Location.create(3253, 3398, 0));
@@ -4066,7 +4077,7 @@ public final class AfkTasks implements StartupListener {
                 else if (strandedWhy != null && Preflight.strandHome(p, strandedWhy)) { last = "home teleport (stranded, no fare)"; return !halted; } // P81
                 else if (strandedWhy != null) { finish("Can't get out: " + strandedWhy + ", and no coins for a teleport."); return !halted; } // batch 21
                 else if (leavingMory) { tollNote(p, "salve", Preflight.fare()); finish("Can't afford the trip west out of Morytania."); return !halted; } // batch 20 A2: no walking to the Salve from the east either
-                else if (acrossSalve) { tollNote(p, "salve", BOAT_FARE); finish("Can't afford the trip east."); return !halted; } // no walking to the Salve (audit 10-22 09:50) // batch 19c [Fable]: need = the boat fare figure (payTeleport's own charge is runes)
+                else if (acrossSalve) { tollNote(p, "salve", BOAT_FARE); finish("Can't afford the trip east."); return !halted; } // no walking to the Salve (audit 10-22 09:50) // batch 19c need = the boat fare figure (payTeleport's own charge is runes)
                 else last = "walking (no teleport money)";
             }
             return !halted;
@@ -4146,7 +4157,7 @@ public final class AfkTasks implements StartupListener {
         static final class Boat {
             final boolean out; final Location fin, board; final State st;
             final java.util.List<QuestSteps.Step> steps; QuestRunner qr;
-            int idx = -1, boardTick; long coinsAtBoard; boolean landed;
+            int idx = -1, boardTick; long coinsAtBoard; boolean landed; boolean direct, graced; // w126: one direct boarding per boat; the paid-fare grace taken
             Boat(boolean out, Location fin, State st, Location board) { this.out = out; this.fin = fin; this.st = st; this.board = board; this.steps = out ? QuestPiratesTreasure.boatToKaramja() : QuestPiratesTreasure.boatToPortSarim(); }
         }
         Boat boat;
@@ -4175,13 +4186,13 @@ public final class AfkTasks implements StartupListener {
                 System.out.println("[AfkTasks] " + p.getUsername() + " took the boat to " + (b.out ? "Karamja" : "Port Sarim") + " (" + spent + " gp) bound for " + b.fin);
                 last = "crossed by boat";
             }
-            if (!b.landed && GameWorld.getTicks() - b.boardTick > BOAT_LAND_TICKS) { boatFallback("not across after 60 s"); return true; }
+            if (!b.landed && GameWorld.getTicks() - b.boardTick > BOAT_LAND_TICKS) { if (!(W126Boat.ON && w126(b, "not across after 60 s"))) boatFallback("not across after 60 s"); return true; }
             QuestSteps.St r;
             QuestSteps.Step st = b.steps.get(b.idx);
             try { r = st.checkpoint(p) ? QuestSteps.St.DONE : st.tick(b.qr); } catch (Throwable t) { r = QuestSteps.St.FAILED; st.failure = String.valueOf(t); }
             if (r == QuestSteps.St.RUNNING) return true;
             try { st.end(b.qr); } catch (Throwable ignored) { }
-            if (r == QuestSteps.St.FAILED && !b.landed) { boatFallback(st.name + ": " + st.failure); return true; }
+            if (r == QuestSteps.St.FAILED && !b.landed) { if (!(W126Boat.ON && w126(b, st.name))) boatFallback(st.name + ": " + st.failure); return true; }
             if (r == QuestSteps.St.DONE && ++b.idx < b.steps.size()) { b.steps.get(b.idx).begin(b.qr); return true; }
             // across (or a step after the landing failed): off the deck if still on it, and on with the trip
             QuestSteps.clearPopups(p);
@@ -4198,6 +4209,27 @@ public final class AfkTasks implements StartupListener {
             System.out.println("[AfkTasks] " + p.getUsername() + " no boat (" + why + "): the teleport instead");
             boat = null; noBoat = true;
             goTo(b.st, b.fin);
+        }
+
+        /** w126 (-Dbots.boat.direct, default off; the test notes): a boat failure before the fare is paid boards
+         *  directly (30 gp from the pack and the engine sail, as SeamanDialoguePlugin.pay does); a paid fare gets one grace wait. */
+        boolean w126(Boat b, String why) {
+            long spent = b.coinsAtBoard - Ledger.Wallet.coins(p);
+            Location here = p.getLocation();
+            NPC near = null; double nd = Double.MAX_VALUE;
+            try { for (NPC n : RegionManager.getLocalNpcs(p, 16)) { int id = n.getId(); if (id == 376 || id == 377 || id == 378 || id == QuestPiratesTreasure.CUSTOMS) { double d = n.getLocation().getDistance(here); if (d < nd) { nd = d; near = n; } } } } catch (Throwable ignored) { }
+            core.game.system.task.Pulse cur = p.getPulseManager().getCurrent();
+            System.out.println("[W126] " + p.getUsername() + " miss: " + why + " at " + here + " seaman " + (near == null ? "none" : near.getLocation() + ", " + String.format("%.1f", nd))
+                + " pulse " + (cur == null ? "none" : cur.getClass().getName()) + " moveLocked " + p.getLocks().isMovementLocked() + " modal " + DialogueDriver.open(p));
+            if (W126Boat.grace(true, b.landed, spent, b.graced)) { b.graced = true; b.boardTick = GameWorld.getTicks() - BOAT_LAND_TICKS + W126Boat.GRACE; System.out.println("[W126] " + p.getUsername() + " fare paid, waiting for the landing"); return true; }
+            if (!W126Boat.direct(true, p.isArtificial(), b.landed, spent, b.direct, here.getZ(), b.out, QuestPiratesTreasure.onKaramja(p), here.getDistance(b.board), W126Boat.REACH, p.getInventory().getAmount(995), BOAT_FARE, p.getLocks().isMovementLocked(), p.getInventory().getAmount(QuestPiratesTreasure.RUM) > 0)) return false;
+            try { if (b.idx >= 0 && b.idx < b.steps.size()) b.steps.get(b.idx).end(b.qr); } catch (Throwable ignored) { }
+            QuestSteps.clearPopups(p); p.getPulseManager().clear(); p.getWalkingQueue().reset();
+            if (!p.getInventory().remove(new Item(995, BOAT_FARE))) return false;
+            (b.out ? content.global.travel.ship.Ships.PORT_SARIM_TO_KARAMAJA : content.global.travel.ship.Ships.KARAMJAMA_TO_PORT_SARIM).sail(p);
+            b.direct = true; b.idx = 2; b.steps.get(2).begin(b.qr); b.boardTick = GameWorld.getTicks(); // idx 2 = shipWait in both lists (QuestPiratesTreasure boatToKaramja/boatToPortSarim)
+            System.out.println("[W126] " + p.getUsername() + " boards direct (" + why + "), " + BOAT_FARE + " gp, to " + (b.out ? "Karamja" : "Port Sarim"));
+            return true;
         }
 
         /** batch 16 item7: the free Lumbridge home teleport, once per 30 minutes per bot as in 2009; false while on cooldown. */
@@ -4233,6 +4265,31 @@ public final class AfkTasks implements StartupListener {
          * True while this tick was spent on it.
          */
         int climbs, climbZ = -1;
+        int seaRechecks; // w117 (-Dnav.seaRecheck): re-plans of a walk found across the sea (W117SeaRecheck.CAP per runner)
+        int seaSkips; boolean seaSkipLeg; // w117 fix2 (afford gate): legs left to the flag-off walk for want of the reserve; this leg skipped (reset on arrival and in goTo)
+        /** w117 fix2: W117SeaRecheck.reserve for a re-plan to go: the boat when goTo's sea branch would take it (fare in hand, within BOAT_NEAR of the boarding NPC, go within TELEPORT_MIN of the landing; W16 dock-walk lifts not modelled), else the sea-crossing fare. */
+        long seaReserve(Location go, long coins) {
+            boolean out = karamja(go);
+            boolean fareFits = p.getInventory().getAmount(995) >= BOAT_FARE || p.getInventory().freeSlots() > 0; // fix3 (review M3): goTo's own boat terms (boatOk, telePending, fareFits)
+            boolean boat = W117SeaRecheck.boatLeg(!noBoat, p.getProperties().getTeleportLocation() != null, fareFits, coins, BOAT_FARE, (out ? QuestPiratesTreasure.SEAMEN_AT : QuestPiratesTreasure.CUSTOMS_AT).getDistance(p.getLocation()) <= BOAT_NEAR, go.getDistance(out ? BOAT_LAND_KARAMJA : BOAT_LAND_SARIM) <= TELEPORT_MIN);
+            return W117SeaRecheck.reserve(W117SeaRecheck.RESERVE, boat, BOAT_FARE, Preflight.fare());
+        }
+        int seaBoatBanks; // w117 fix3: bank legs moved to boat range of Port Sarim
+        /** w117 fix3 (review M1): on Karamja, a TO_BANK leg to a mainland bank past TELEPORT_MIN from the Port Sarim landing goes to the open bank nearest that landing (Draynor) instead; null = keep the bank asked. */
+        Location seaBoatBank(Location where) {
+            Location here = p.getLocation();
+            if (!W117SeaRecheck.boatBank(true, p.isArtificial(), true, karamja(here), !karamja(where) && acrossSea(here, where), where.getDistance(BOAT_LAND_SARIM), TELEPORT_MIN)) return null;
+            Location best = null; double d = Double.MAX_VALUE;
+            for (Location b : BANKS) {
+                if (!Gates.canEnter(p, b)) continue;
+                double x = b.getDistance(BOAT_LAND_SARIM);
+                if (x <= TELEPORT_MIN && x < d) { d = x; best = b; }
+            }
+            if (best == null) return null;
+            seaBoatBanks++; W117SeaRecheck.BOAT_BANKS.incrementAndGet();
+            System.out.println(W117SeaRecheck.boatBankLine(p.getUsername(), best.getX() == 3092 && best.getY() == 3245 ? "Draynor" : best.getX() + "," + best.getY(), seaBoatBanks));
+            return best;
+        }
         boolean climbDown() {
             if (busy()) return true;
             Location c = p.getLocation();
@@ -4256,6 +4313,7 @@ public final class AfkTasks implements StartupListener {
 
         void walk(State next) {
             if (boat != null && boatTick()) return; // batch 16 item6
+            if (W117SeaRecheck.ON && dest != null && !seaSkipLeg && W117SeaRecheck.fire(p.isArtificial(), state == State.TO_SPOT || state == State.TO_BANK || state == State.TO_FURNACE, boat != null, p.getProperties().getTeleportLocation() != null || W50Look.telePending(p), crossOnly, acrossSea(p.getLocation(), dest), seaRechecks)) { Location go = upDest != null ? upDest : underDest != null ? underDest : dest; long sc = Ledger.Wallet.coins(p), sr = seaReserve(go, sc); if (!W117SeaRecheck.afford(sc, sr)) { seaSkipLeg = true; seaSkips++; System.out.println(W117SeaRecheck.skipLine(p.getUsername(), sc, sr, seaSkips)); } else { seaRechecks++; System.out.println(W117SeaRecheck.line(p.getUsername(), p.getLocation().getX(), p.getLocation().getY(), dest.getX(), dest.getY(), seaRechecks)); goTo(state, go); return; } } // w117 (-Dnav.seaRecheck): across the sea mid-walk (the P90 climb-out's goTo ran underground): the boat or the crossing, not a walk at the shore
             if (REACH_MYRE && Gates.swampGatePass(p)) { last = "through the Mort Myre gate"; return; } // P39 R1: the warning the gate opened for a bot that has started Nature Spirit
             if (!p.isArtificial() && dest != null && p.getLocation().getZ() > 0 && dest.getZ() == 0 && dest.getY() < 6400 && climbDown()) return; // P56 A1: a player upstairs (Lumbridge's bank) walks down the stairs first
             double dist = p.getLocation().getDistance(dest);
@@ -4282,6 +4340,7 @@ public final class AfkTasks implements StartupListener {
             }
             if (dist <= 2) {
                 if (P89.ON) { try { NavWalker.forget(p); } catch (Throwable ignored) { } } // P89: arrived (walk() returns before NavWalker's own arrival check)
+                if (W117SeaRecheck.ON) { seaRechecks = 0; seaSkipLeg = false; } // w117 fix1 (review should-fix 4): the cap is per leg, reset on arrival
                 state = next;
                 return;
             }
@@ -4608,7 +4667,7 @@ public final class AfkTasks implements StartupListener {
         /** P19b: west of the River Lum, past its north end (RIVERS y1 3300): the way to Lumbridge from the fence's north end. */
         static final Location WEST_N = Location.create(3232, 3305, 0);
         /** P32 (BRIDGE_FIX only): west bank of the Lum, north of the castle's north-east corner: where a westbound walk from the
-         *  drawbridge or the bridge goes first. Not yet checked standable on the map (spare PC; fallbacks 3235,3238 / 3230,3242). */
+         *  drawbridge or the bridge goes first. Not yet checked standable on the map (test PC; fallbacks 3235,3238 / 3230,3242). */
         static final Location NORTH_W = Location.create(3233, 3240, 0);
 
         /** P17: where the straight line a -> b crosses the Al Kharid fence line (x 3267.5); Integer.MAX_VALUE when it does not cross it. */

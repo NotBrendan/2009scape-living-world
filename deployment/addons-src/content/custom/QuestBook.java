@@ -242,7 +242,7 @@ public final class QuestBook implements StartupListener {
 
     static synchronized void finished(Player bot, QuestScript s, long coins) {
         BotQ b = q(bot);
-        if (Watchdog.FAIL_ON) try { if (FINISHED.size() > 20_000) FINISHED.clear(); if (!FINISHED.add(key(bot) + "|" + s.slug)) Watchdog.fev("quest", bot, "quest_reward", "reward-twice", "finished again", null, Watchdog.ctx("quest", s.slug, "completions", b.completions, "paid", coins)); } catch (Throwable ignored) { } // batch 19c B1 [Fable]: a second finish of this quest by this bot this boot (the saved stage 100 is set by checkpoint() just before every real finish, so "stage 100 before the call" would fire on all of them; a finish after a restart is QuestRunner's complete-at-the-start clause)
+        if (Watchdog.FAIL_ON) try { if (FINISHED.size() > 20_000) FINISHED.clear(); if (!FINISHED.add(key(bot) + "|" + s.slug)) Watchdog.fev("quest", bot, "quest_reward", "reward-twice", "finished again", null, Watchdog.ctx("quest", s.slug, "completions", b.completions, "paid", coins)); } catch (Throwable ignored) { } // batch 19c B1 a second finish of this quest by this bot this boot (the saved stage 100 is set by checkpoint() just before every real finish, so "stage 100 before the call" would fire on all of them; a finish after a restart is QuestRunner's complete-at-the-start clause)
         b.active = null; b.step = 0; b.completions++; b.lastFinish = System.currentTimeMillis();
         b.got.clear(); b.gotFor = null; // quest1
         b.stages.put(s.quest.name(), Math.max(100, s.stage(bot)));

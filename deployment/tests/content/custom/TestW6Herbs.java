@@ -83,7 +83,7 @@ public final class TestW6Herbs {
 
         // ---------------------------------------------------------------- herbSupply (b), (c)
         check("b1 wiring: the Chaos druid hunt spot is curated only under the flag; the druid spot is outside the Taverley key-gate boxes (y 9785-9815) and inside entrance()'s Taverley box",
-                all(hm, "if (W6Herbs.SUPPLY) CURATED.put(W6Herbs.DRUID_NAME, Location.create(W6Herbs.DRUID[0], W6Herbs.DRUID[1], 0));") && W6Herbs.DRUID[1] > 9815
+                all(hm, "if (Boolean.getBoolean(\"artisans.herbSupply\") && W6Herbs.SUPPLY) CURATED.put(W6Herbs.DRUID_NAME, Location.create(W6Herbs.DRUID[0], W6Herbs.DRUID[1], 0));") && W6Herbs.DRUID[1] > 9815
                         && W6Herbs.DRUID[0] >= 2800 && W6Herbs.DRUID[0] <= 2970 && W6Herbs.DRUID[1] >= 9660 && W6Herbs.DRUID[1] <= 9900
                         && all(at, "if (x >= 2800 && x <= 2970 && y >= 9660 && y <= 9900)", "Location.create(2884, 9798, 0)}"));
         check("b2 farming harvests already go to the Exchange: farmOffload supplies every Farming.allCrops() id through the Ledger, and allCrops covers the herb table",
@@ -164,7 +164,7 @@ public final class TestW6Herbs {
                         && !fs.contains("W6Herbs"));
         check("L hourly line: MarketBrain prints it on its own timer only when a W6h flag is on", all(mb, "if (W6Herbs.anyOn()) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W6Herbs.line(MarketBrain::stockOf)); }"));
 
-        // t62 review fix 1 (results/t62-audit.md item 5)
+        // t62 review fix 1 (the test notes item 5)
         boolean bo = W6Herbs.botOnlySpot(true, true, false) && !W6Herbs.botOnlySpot(true, true, true) && !W6Herbs.botOnlySpot(false, true, false) && !W6Herbs.botOnlySpot(true, false, false);
         check("t62 fix 1 rule: the limpwurt table spot is hidden from players only under herbSupply " + bo, bo);
         int putAt = sa.indexOf("AfkTasks.SPOTS.put(AfkTasks.Task.LIMPWURT, limpAt);"), pulseAt = sa.indexOf("GameWorld.getPulser().submit(new core.game.system.task.Pulse(1) { @Override public boolean pulse() { // t62 fix 1");

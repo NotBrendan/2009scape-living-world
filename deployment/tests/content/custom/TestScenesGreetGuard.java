@@ -61,12 +61,13 @@ public final class TestScenesGreetGuard {
                     String l = lines.get(i);
                     if (!l.matches(".*\\bmill (!=|==) 0.*")) continue;
                     if (l.contains("millTick(now); return;")) continue;                       // exempt: the think dispatcher (the mill job itself)
+                    if (l.contains("void errandsRescued() {")) continue;                       // w53 exempt: the Watchdog reset (not a busy check; bone ends via boneRescued)
                     if (f.equals("Companions.java") && l.contains("AfkTasks.RUNNING.containsKey(key(br.bot)) || PlayerTrades")) continue; // exempt: self-test pick
                     sites++;
                     if (!l.contains("Scenes.Greet.escorting(")) { bad++; miss.append(f).append(':').append(i + 1).append(' '); }
                 }
             }
-            check("9 busy-list grep", bad == 0 && sites >= 10, "sites=" + sites + " missing=" + miss);
+            check("9 busy-list grep", bad == 0 && sites >= 5 /* w53: the 5 real sites on train-86; BRAIN_FIX1 moved the rest into errand() */, "sites=" + sites + " missing=" + miss);
         }
         System.out.println("[TestScenesGreetGuard] " + (fail == 0 ? "ALL PASS" : "FAILED") + " pass=" + pass + " fail=" + fail);
         System.out.println("[TestScenesGreetGuard] DONE");

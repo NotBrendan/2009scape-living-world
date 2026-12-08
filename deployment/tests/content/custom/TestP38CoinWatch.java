@@ -126,8 +126,8 @@ public final class TestP38CoinWatch {
         // H (train-3 audit finding 1): the fleet default counts the high tier only with -Dcoinwatch.fleetHigh=true
         boolean wired = src.contains("fleetDefault(FLEET_HIGH, SmartAdventurers.COUNT, highPlanned(SmartAdventurers.HIGH, SmartAdventurers.SAVED_HIGH.size()))");
         check("H fleet default 90+10: flag off -> " + CoinWatch.fleetDefault(false, 90, 10) + " (expect 90), on -> " + CoinWatch.fleetDefault(true, 90, 10) + " (expect 100), on with 0+0 -> " + CoinWatch.fleetDefault(true, 0, 0)
-                        + "; fleetHigh flag " + CoinWatch.FLEET_HIGH + " (expect false), fleet() uses the helper " + wired,
-                CoinWatch.fleetDefault(false, 90, 10) == 90 && CoinWatch.fleetDefault(true, 90, 10) == 100 && CoinWatch.fleetDefault(true, 0, 0) == 0 && CoinWatch.fleetDefault(false, 0, 10) == 0 && !CoinWatch.FLEET_HIGH && wired);
+                        + "; fleetHigh flag " + CoinWatch.FLEET_HIGH + " (expect -Dcoinwatch.fleetHigh), fleet() uses the helper " + wired,
+                CoinWatch.fleetDefault(false, 90, 10) == 90 && CoinWatch.fleetDefault(true, 90, 10) == 100 && CoinWatch.fleetDefault(true, 0, 0) == 0 && CoinWatch.fleetDefault(false, 0, 10) == 0 && CoinWatch.FLEET_HIGH == Boolean.getBoolean("coinwatch.fleetHigh") && wired); // w53: branch on the flag (live)
         // H2: the 90% rule on both defaults, the live 102 bots arriving one a minute from 60
         int[] ramp = new int[43]; for (int i = 0; i < ramp.length; i++) ramp[i] = 60 + i; // 60..102
         int hOff = firstReady(ramp, CoinWatch.fleetDefault(false, 90, 10)), hOn = firstReady(ramp, CoinWatch.fleetDefault(true, 90, 10));

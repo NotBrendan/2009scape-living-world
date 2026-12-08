@@ -117,7 +117,7 @@ public final class NavWalker {
             s.route = NavPlanner.plan(here, dest, agility(bot), band, tollOk); s.hop = 0;
             if (s.route == null) { noRoute++; noRouteSeen(bot, here, dest, "next stretch", false); failed(bot, dest); return null; } // batch 18 item3
             s.plannedT = System.currentTimeMillis(); // batch 19b: next stretch planned
-            while (s.hop < s.route.hops.size() && here.getDistance(s.route.hops.get(s.hop)) <= 2) s.hop++;
+            while (s.hop < s.route.hops.size() && here.getDistance(s.route.hops.get(s.hop)) <= 2 && (!W55Safe.NAV_DOOR || !s.route.doorTiles.contains(s.route.hops.get(s.hop)) || W55Safe.doorKept(bot))) s.hop++; // w55 bots.safe.navRevert (G9): a door hop is never skipped
             if (s.hop >= s.route.hops.size()) return dest;
         }
         Location next = s.route.hops.get(s.hop);
@@ -131,6 +131,7 @@ public final class NavWalker {
             // turned a corner (2533,3091 -> 2535,3077: south-east, the door west), and the engine walk went round inside the wall.
             int di = s.route.doorTiles.indexOf(next);
             Location across = di >= 0 && di < s.route.doorAcross.size() ? s.route.doorAcross.get(di) : null;
+            if (W55Safe.NAV_DOOR && now - s.doorTried <= 1_500) return W55Safe.doorWait(bot, next); // w55 bots.safe.navRevert (G9): not stepped past unopened
             if (now - s.doorTried > 1_500) { s.doorTried = now; if (across != null ? openDoorToward(bot, next, across) : openDoorToward(bot, here, after)) doorsOpened++; else doorsMissing++; }
             s.hop++; s.hopT = now; // batch 19b: past the door hop
             return s.hop < s.route.hops.size() ? s.route.hops.get(s.hop) : dest;
@@ -397,6 +398,7 @@ public final class NavWalker {
     static void outsideSeen(Player bot, Location here, Location dest) {
         try {
             int c = (dest.getX() >> 3) << 14 | (dest.getY() >> 3) << 2 | (dest.getZ() & 3);
+            if (W54Fix.MEM_WEAK && !Watchdog.ours(bot)) { W54Fix.outsideSkips++; return; } // w54 G18 (-Dbots.mem.weakMaps): explorer/replayer names are not kept
             Integer old = OUTSIDE_LAST.put(bot.getUsername(), c);
             if (old != null && old == c || !Watchdog.ours(bot)) return;
             String what = dest.getZ() != 0 ? "goal on floor " + dest.getZ() : dest.getY() > 6400 ? "goal underground" : !NavGrid.inBounds(dest.getX(), dest.getY()) ? "goal off the grid" : here.getZ() != 0 ? "bot on floor " + here.getZ() : here.getY() > 6400 ? "bot underground" : "bot off the grid";

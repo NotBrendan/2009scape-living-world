@@ -72,6 +72,7 @@ public final class Spectacle {
      */
     static void teleport(Player bot, Location to) {
         Bob.leave(bot, "teleport"); // P86 hook 1: a fun familiar goes before any bot teleport
+        if (W50Look.REAL_TELE && !Ledger.Wallet.SHUTTING_DOWN && bot != null && bot.isArtificial() && to != null && (W50Look.telePending(bot) || watcher(bot) != null || watched(to))) { try { gateTrace(bot, to); } catch (Throwable ignored) { } W50Look.teleCast(bot, to); return; } // w50 (-Dbots.realTeleAnim): a watched cast takes the spell's 4 ticks (lands on tick 3); unwatched below unchanged
         if (bot != null && bot.isArtificial() && to != null && (watcher(bot) != null || watched(to))) {
             try { if (bot.getAnimator().animate(new Animation(8939), new Graphics(1576))) teleShows++; } catch (Throwable ignored) { }
         }
@@ -289,6 +290,7 @@ public final class Spectacle {
     static void challengeHuman(SmartAdventurers.Brain me, Player h, long now) {
         me.bot.face(h);
         say(me.bot, BotChat.pick(h.getUsername() + "! Fancy an arm wrestle? Say \"you're on\".", "Oi " + h.getUsername() + ", arm wrestle? Pride only. Say \"you're on\".", h.getUsername() + ", bet you can't beat me at arm wrestling. Say \"you're on\"."));
+        if (W54Fix.MEM_WEAK) W54Fix.pruneChallenges(CHALLENGES, System.currentTimeMillis()); // w54 G18 (-Dbots.mem.weakMaps): expired challenges no longer pin their Brain
         CHALLENGES.put(h.getUsername().toLowerCase(Locale.ROOT), new Object[]{me, now + 30_000});
     }
 
@@ -338,7 +340,7 @@ public final class Spectacle {
     static final long PARTY_GAP = 4 * 3_600_000L; static final int PARTY_GUESTS = 6, PARTY_RANGE = 200;
     static long nextPartyCheck, nextParty = System.currentTimeMillis() + (Boolean.getBoolean("test.b16c") ? 0 : 20 * 60_000L);
     static volatile long partyStart, partyEnd; static volatile int parties, partyInvited, partyArrived, partyDances, partySkipped;
-    static volatile int partyDoors; static final Map<SmartAdventurers.Brain, Location> PARTY_LAST = new java.util.concurrent.ConcurrentHashMap<>(); // batch 17 item1: the guest's tile at its last fallback walk
+    static volatile int partyDoors; static final Map<SmartAdventurers.Brain, Location> PARTY_LAST = Boolean.getBoolean("bots.mem.weakMaps") ? java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>()) : new java.util.concurrent.ConcurrentHashMap<>(); /* w54 G18: weak keys with the flag on (a logged-out Brain is not kept) */ // batch 17 item1: the guest's tile at its last fallback walk
 
     static void partyCheck(long now) {
         if (now < nextPartyCheck) return;

@@ -22,6 +22,7 @@ public final class Announcer implements StartupListener {
 
     @Override
     public void startup() {
+        if (W58Moments.BLESS_HUMAN) W58Moments.start(); // w58-moments-a: bless real players' graves (10-tick scan; flag off = nothing runs)
         File f = new File(ServerConstants.DATA_PATH, "announce.txt");
         TIMER.schedule(new TimerTask() {
             @Override

@@ -1,6 +1,6 @@
 # Questing bots (Phase 0 + Phase 1, waves 1 and 2)
 
-Adventurer bots now do real quests: they walk to the quest giver, click through the dialogue the way a player's client does, gather or buy the items, use ladders and stairs, hand in, and get the server's own reward. Nothing is granted by script. Wave 1 (five quests) built 2026-10-22 (local trials in the session scratchpad `qt/`); design in the Claude Doc "questing bots". Wave 2 (the floor walker plus five more quests, ten scripts in all) went live 2026-10-23 03:29 UTC; see the last section. **Status since batch 12 (10-23 14:53 UTC): all quests are on** (`QuestBook.OFF_DEFAULT` is empty; startup "17 scripts loaded (waves 1-2)" with none off). Black Knights' Fortress, Prince Ali Rescue and Ernest the Chicken went live in batch 11 (12:39), Shield of Arrav in batch 12; see "Batch 11" and "Batch 12" below.
+Adventurer bots now do real quests: they walk to the quest giver, click through the dialogue the way a player's client does, gather or buy the items, use ladders and stairs, hand in, and get the server's own reward. Nothing is granted by script. Wave 1 (five quests) built 2026-10-22. Wave 2 (the floor walker plus five more quests, ten scripts in all) went live 2026-10-23 03:29 UTC; see the last section. **Status since batch 12 (10-23 14:53 UTC): all quests are on** (`QuestBook.OFF_DEFAULT` is empty; startup "17 scripts loaded (waves 1-2)" with none off). Black Knights' Fortress, Prince Ali Rescue and Ernest the Chicken went live in batch 11 (12:39), Shield of Arrav in batch 12; see "Batch 11" and "Batch 12" below.
 
 ## Files (deployment/addons-src/content/custom)
 
@@ -14,8 +14,8 @@ Adventurer bots now do real quests: they walk to the quest giver, click through 
 | `QuestCooksAssistant/SheepShearer/DoricsQuest/WitchsPotion/ImpCatcher.java` | Wave 1 scripts. |
 | `QuestFloors.java` | Wave 2: the floor walker (see below). |
 | `QuestRuneMysteries/RestlessGhost/RomeoAndJuliet/VampireSlayer/GoblinDiplomacy.java` | Wave 2 scripts that are live. |
-| `QuestKnightsSword/PiratesTreasure.java` | Batch , on by default. Prince Ali, Black Knights', Ernest and Shield of Arrav are registered but off by default (see the end). |
-| `QuestDruidicRitual.java` | Batch , on by default. |
+| `QuestKnightsSword/PiratesTreasure.java` | Batch 5 scripts, on by default. Prince Ali, Black Knights', Ernest and Shield of Arrav are registered but off by default (see the end). |
+| `QuestDruidicRitual.java` | Batch 8 script, on by default. |
 
 Hooks in existing files: `SmartAdventurers.Brain.think` (a questing bot is left to its QuestRunner; resume a half-done quest; start the quest `chooseJob` picked), `chooseJob` (quest offer vs the best job), `restore` (attributes + stages before `seedQuests`), `shutdown` (quests saved after graves, before profiles); `AfkTasks.Runner.questHold` (no dialogue closing, haul kept, quest spots in `relocate`); `Gates.seedQuests` (`QuestBook.skipSeed`); `Watchdog` (instances never stuck; quest walks count as trying); `Ledger` (`questPaid`, `questItems`).
 
@@ -44,7 +44,7 @@ Hooks in existing files: `SmartAdventurers.Brain.think` (a questing bot is left 
 
 ## Wave 2
 
-Build 68, 244 classes; startup line `[Quests] 10 scripts loaded (waves 1-2), coin cap 100000/day`. Scripts: Rune Mysteries, Romeo & Juliet and Goblin Diplomacy written by a Sonnet subagent; The Restless Ghost and Vampire Slayer by Opus subagents; the floor walker by the main session, which also reviewed and trialled every script.
+Build 68, 244 classes; startup line `[Quests] 10 scripts loaded (waves 1-2), coin cap 100000/day`.
 
 ### The floor walker (`QuestFloors` + `QuestSteps.Mover`)
 

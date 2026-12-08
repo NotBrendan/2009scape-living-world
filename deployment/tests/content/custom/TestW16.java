@@ -18,7 +18,7 @@ public final class TestW16 {
     static void check(String what, boolean ok) { if (ok) pass++; else fail++; System.out.println("[TestW16] " + (ok ? "PASS " : "FAIL ") + what); }
 
     public static void main(String[] a) throws Exception {
-        boolean on = a.length > 0 && a[0].equals("on");
+        boolean on = Boolean.getBoolean("bots.fight.karaRetreat") || a.length > 0 && a[0].equals("on"); // w53: the -D flags decide (run-units passes a path); the D check still needs all three equal
         check("D flags " + (on ? "on" : "off"), W16.KARA_RETREAT == on && W16.DOCK_WALK == on && W16.SPIN_JOB == on && W16.KARA_ANY == on);
 
         // K: item 1, the flee off Karamja. Args: retreatOn, walkOn, retreat, out, onKaramja, coins, fare, fareFits, farOn

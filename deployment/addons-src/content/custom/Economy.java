@@ -32,7 +32,7 @@ public final class Economy implements StartupListener {
         if (settings == null || !settings.getEnable_bots()) return;
         TIMER.schedule(new TimerTask() {
             @Override
-            public void run() { try { write(); } catch (Throwable t) { System.out.println("[Economy] snapshot failed: " + t); } try { Ledger.save(); } catch (Throwable t) { System.out.println("[Economy] ledger save: " + t); } }
+            public void run() { if (W57Sync.ECONOMY) { try { Ledger.save(); } catch (Throwable t) { System.out.println("[Economy] ledger save: " + t); } try { W57Sync.economy(); } catch (Throwable t) { System.out.println("[Economy] snapshot failed: " + t); } return; } /* w64 D2: flag on, the ledger is saved before the build is posted, so the game-thread build never waits on the fsync of this save */ try { write(); } catch (Throwable t) { System.out.println("[Economy] snapshot failed: " + t); } try { Ledger.save(); } catch (Throwable t) { System.out.println("[Economy] ledger save: " + t); } }
         }, FAST ? 60_000 : 300_000, FAST ? 60_000 : 600_000);
         TIMER.schedule(new TimerTask() { // audit 10-23 batch14 item5: private ops metrics (data/metrics.json, not the public economy.json) and the "doubled" alerts
             int n; long lastRun;
@@ -193,7 +193,11 @@ public final class Economy implements StartupListener {
     }
 
     @SuppressWarnings("unchecked")
-    static synchronized void write() {
+    static synchronized void write() { writeEconomy(buildEconomy()); }
+
+    /** w57 G5.3: the live reads, copied into a fresh JSON tree; no I/O (bots.sync.economy runs it on the game thread). */
+    @SuppressWarnings("unchecked")
+    static JSONObject buildEconomy() {
         JSONObject root = new JSONObject();
         root.put("updated", java.time.Instant.now().toString());
 
@@ -295,7 +299,11 @@ public final class Economy implements StartupListener {
         root.put("crews", crews);
         JSONObject hubs = Hubs.LAST; // batch 27: the latest hub census (absent when -Dhubs=false, data/hubs.off or before the first census)
         if (hubs != null) root.put("hubs", hubs);
+        return root;
+    }
 
+    /** w57 G5.3: the snapshot's write (bots.sync.economy: on the w57 writer thread; flag off: inside write() as before). */
+    static void writeEconomy(JSONObject root) {
         try {
             file().getParentFile().mkdirs();
             Ledger.writeAtomic(file(), root.toJSONString());

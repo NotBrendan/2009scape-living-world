@@ -201,6 +201,7 @@ final class Hunter {
         br.nextThink = now + 600; // a step a tick while hunting (as the farm run)
         try {
             if (!p.isActive()) { end(r, "logged out"); return false; }
+            if (W128HunterWatch.ON) W128HunterWatch.keep(p, r, now); // w128 (-Dbots.hunter.watchFix): snares out at the spot = waiting, not idle: the Watchdog anchor is kept fresh
             if (p.getPulseManager().hasPulseRunning() || p.getLocks().isInteractionLocked()) return true;
             switch (r.phase) {
                 case WALK: {
@@ -246,6 +247,7 @@ final class Hunter {
         }
         if (now > r.until || p.getInventory().freeSlots() < 3) { r.phase = COLLECT; return; }
         int have = traps(p).size(), item = trapItem(r.kind);
+        if (W128HunterWatch.ON && W128HunterWatch.noKit(have, p.getInventory().getAmount(item))) { W128HunterWatch.noKitEnd(); r.phase = COLLECT; return; } // w128 fix1: no trap out and no trap item left: bank and end the trip (was: stand idle to the 20-min end)
         if (have >= r.want || p.getInventory().getAmount(item) <= 0) return; // wait for a catch
         Location here = p.getLocation();
         if (here.getDistance(r.area) > RADIUS + 2 || !free(here)) {

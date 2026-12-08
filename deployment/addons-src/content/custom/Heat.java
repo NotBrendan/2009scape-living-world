@@ -53,7 +53,7 @@ public final class Heat implements StartupListener {
             if (lvl <= 0) continue;
             for (Map.Entry<Integer, Integer> c : e.getValue().entrySet()) if (c.getValue() >= 2) d.merge(c.getKey(), lvl, Math::max);
         }
-        DANGER.clear(); DANGER.putAll(d);
+        if (W57Sync.HEAT) W57Sync.heat(DANGER, d); else { DANGER.clear(); DANGER.putAll(d); } // w57 bots.sync.heat (G5.4): no empty window
         long cut = System.currentTimeMillis() - 24 * 3600_000L;
         for (List<Long> l : DEATHS.values()) synchronized (l) { l.removeIf(t -> t < cut); }
         built = System.currentTimeMillis();

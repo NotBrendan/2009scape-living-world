@@ -73,7 +73,7 @@ final class W13c {
         HouseManager h = p.getHouseManager();
         int con = p.getSkills().getStaticLevel(Skills.CONSTRUCTION);
         if (h.getLocation() == HouseLocation.NOWHERE) {
-            if (!affords(Ledger.Wallet.coins(p), HOUSE_GP) || !Ledger.Wallet.payFee(p, HOUSE_GP, "house")) { noCoins++; return 0; }
+            if (!affords(Ledger.Wallet.coins(p), HOUSE_GP) || !(W56Follow.HOTSPOT_CAP ? W56Follow.hotspotPay(p, HOUSE_GP, "house") : Ledger.Wallet.payFee(p, HOUSE_GP, "house"))) { noCoins++; return 0; }
             h.createNewHouseAt(HouseLocation.RIMMINGTON);
         }
         Room[][][] rooms = h.getRooms();
@@ -83,7 +83,7 @@ final class W13c {
         }
         Room parlour = rooms[0][PARLOUR_X][PARLOUR_Y];
         if (parlour == null) {
-            if (!affords(Ledger.Wallet.coins(p), PARLOUR_GP) || !Ledger.Wallet.payFee(p, PARLOUR_GP, "parlour")) { noCoins++; return 0; }
+            if (!affords(Ledger.Wallet.coins(p), PARLOUR_GP) || !(W56Follow.HOTSPOT_CAP ? W56Follow.hotspotPay(p, PARLOUR_GP, "parlour") : Ledger.Wallet.payFee(p, PARLOUR_GP, "parlour"))) { noCoins++; return 0; }
             parlour = Room.create(p, RoomProperties.PARLOUR);
             BuildingUtils.buildRoom(p, parlour, 0, PARLOUR_X, PARLOUR_Y, parlour.getExits(), false);
         }
@@ -98,7 +98,7 @@ final class W13c {
         Room chapel = rooms[0][CHAPEL_X][CHAPEL_Y];
         if (chapel == null) {
             if (rooms[0][PARLOUR_X][PARLOUR_Y] == null) return 0; // the parlour comes first (it joins the garden)
-            if (!affords(Ledger.Wallet.coins(p), CHAPEL_GP) || !Ledger.Wallet.payFee(p, CHAPEL_GP, "chapel")) { noCoins++; return 0; }
+            if (!affords(Ledger.Wallet.coins(p), CHAPEL_GP) || !(W56Follow.HOTSPOT_CAP ? W56Follow.hotspotPay(p, CHAPEL_GP, "chapel") : Ledger.Wallet.payFee(p, CHAPEL_GP, "chapel"))) { noCoins++; return 0; }
             chapel = Room.create(p, RoomProperties.CHAPEL);
             BuildingUtils.buildRoom(p, chapel, 0, CHAPEL_X, CHAPEL_Y, chapel.getExits(), false);
         }

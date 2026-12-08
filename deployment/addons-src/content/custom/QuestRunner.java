@@ -220,7 +220,7 @@ final class QuestRunner extends Pulse {
         QuestSteps.St st = s.tick(this);
         stepTicks++;
         if (stepTicks % 200 == 0) log("  ... " + s.doing() + " for " + stepTicks + " ticks at " + bot.getLocation() + (s.trace() != null ? " [" + s.trace() + "]" : ""));
-        if (stepTicks % 100 == 0 && Watchdog.FAIL_ON && !stallNoted) try { stallCheck(s); } catch (Throwable ignored) { } // batch 19c B1 step-stalled ([Fable] every 100 ticks, so the 500-tick rule fires at 500)
+        if (stepTicks % 100 == 0 && Watchdog.FAIL_ON && !stallNoted) try { stallCheck(s); } catch (Throwable ignored) { } // batch 19c B1 step-stalled (every 100 ticks, so the 500-tick rule fires at 500)
         if (st == QuestSteps.St.RUNNING && stepTicks > s.limitTicks) st = s.fail("time limit " + s.limitTicks + " ticks");
         if (st == QuestSteps.St.RUNNING && s.recheck && s.checkpoint(bot)) st = QuestSteps.St.DONE;
         if (st == QuestSteps.St.RUNNING) return false;
@@ -320,6 +320,7 @@ final class QuestRunner extends Pulse {
             itemValue += (long) more * Math.max(0, MarketBrain.value(e.getKey()));
             got.append(more).append(" x ").append(MarketBrain.name(e.getKey())).append("; ");
         }
+        if (W55Safe.QUEST_COINS && !snapped) { W55Safe.questUnsnapped(bot, coins, itemValue); coins = 0; itemValue = 0; } // w55 bots.safe.questCoins (G13)
         Ledger.questPaid(coins, itemValue);
         if (Watchdog.FAIL_ON && Watchdog.traced(bot)) { try { Failures.econNote(bot, Failures.QUEST); } catch (Throwable ignored) { } try { rewardCheck(coins, itemValue, got.toString()); } catch (Throwable ignored) { } } // batch 19c: design 4.1 QUEST flag, design 5 reward codes
         wearRewards(now); // batch 15 item2
@@ -566,7 +567,7 @@ final class QuestRunner extends Pulse {
         }
         if (have >= n) return;
         int bread = 2309, want = n - have;
-        if (Ledger.Wallet.pay(p, (long) Math.max(1, MarketBrain.value(bread)) * want)) for (int i = 0; i < want; i++) p.getInventory().add(new Item(bread));
+        if (Ledger.Wallet.pay(p, (long) Math.max(1, MarketBrain.value(bread)) * want)) if (W51Coin.ADD_FAIL) W51Coin.packOr(p, bread, want, "quest food"); else for (int i = 0; i < want; i++) p.getInventory().add(new Item(bread)); // w51 follow-up
     }
 
     /** The old use-with system (UseWithHandler plugins) for items the listener table doesn't know. */

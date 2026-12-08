@@ -45,6 +45,9 @@ final class SmithOwn {
     static final Set<AfkTasks.Runner> RUNS = ConcurrentHashMap.newKeySet();
     /** Runners whose pulse refused to start once: their remaining steps use the Runner's own makeOne. */
     static final Set<AfkTasks.Runner> FALLBACK = ConcurrentHashMap.newKeySet();
+    /** w40: the demand-checked recipe each runner was started for (the anvil step makes exactly this, never another item the words also match). */
+    static final java.util.Map<AfkTasks.Runner, AfkTasks.Rec> CHOSEN = new ConcurrentHashMap<>();
+    static volatile int hammersKept, shortBars;
 
     // ------------------------------------------------------------------ pure rules (TestW8Wave4b)
 
@@ -65,6 +68,28 @@ final class SmithOwn {
         return best;
     }
 
+    /**
+     * w40: the Runner's wanted words for a recipe. AfkTasks.wants() compares each word with the recipe name in lower case, so
+     * the name as written ("Iron platebody") matched no recipe: startProcess() found nothing to smith and every smelt haul went
+     * from the furnace to the bank (m3: starts=1, pulses=0).
+     */
+    static String wantOf(String recName) { return recName == null ? "" : recName.toLowerCase(Locale.ROOT).trim(); }
+
+    /** w40: AfkTasks.wants() as a pure rule (the test pins the two together by source): every wanted word is in the lower-case name. */
+    static boolean wordsMatch(String recName, String want) {
+        if (want == null || want.isEmpty()) return true;
+        String n = recName == null ? "" : recName.toLowerCase(Locale.ROOT);
+        for (String x : want.split(" ")) if (!x.isEmpty() && !n.contains(x) && !(x.endsWith("s") && n.contains(x.substring(0, x.length() - 1)))) return false;
+        return true;
+    }
+
+    /** w40: the hammer was put in the pack after the Runner counted what the bot already had; counted now, the bank visit between hauls leaves it in the pack. */
+    static boolean keepHammer(java.util.Map<Integer, Integer> baseline) {
+        if (baseline == null || baseline.getOrDefault(HAMMER, 0) >= 1) return false;
+        baseline.put(HAMMER, 1);
+        return true;
+    }
+
     static boolean questItem(String name) {
         String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
         for (String w : QUEST_WORDS) if (n.contains(w)) return true;
@@ -81,7 +106,7 @@ final class SmithOwn {
     static String line() {
         return "[SmithOwn] on=" + ON + " starts=" + starts + " refusedDemand=" + refusedDemand + " refusedKit=" + refusedKit + " refusedAnvil=" + refusedAnvil
                 + " refusedCap=" + refusedCap + " hammersBank=" + hammersBank + " hammersBought=" + hammersBought + " pulses=" + pulses + " queued=" + queued
-                + " pulseFail=" + pulseFail + " hourQueued=" + hourQueued + "/" + PER_HOUR + " running=" + RUNS.size();
+                + " pulseFail=" + pulseFail + " hourQueued=" + hourQueued + "/" + PER_HOUR + " running=" + RUNS.size() + " hammersKept=" + hammersKept + " shortBars=" + shortBars;
     }
 
     // ------------------------------------------------------------------ in world
@@ -106,7 +131,7 @@ final class SmithOwn {
     /** Batch29.Chains.apply, after a SMELT chain was applied: turn it into mine -> smelt -> smith -> bank when the bot can. */
     static void apply(AfkTasks.Runner r, Player p, AfkTasks.Task task, Location spotAt) {
         if (!ON || r == null || p == null || task == null) return;
-        RUNS.removeIf(x -> now0() - x.startedAt > 4 * 3_600_000L); FALLBACK.retainAll(RUNS); // a runner halted without Batch29's done branch
+        RUNS.removeIf(x -> now0() - x.startedAt > 4 * 3_600_000L); FALLBACK.retainAll(RUNS); CHOSEN.keySet().retainAll(RUNS); // a runner halted without Batch29's done branch
         content.global.skill.smithing.smelting.Bar sb = AfkTasks.barToMineFor(p, task); // the bar the Runner's smelt haul will make (planSmeltHaul)
         int bar = sb == null ? -1 : sb.getProduct().getId();
         if (bar <= 0) { refusedDemand++; return; }
@@ -118,9 +143,10 @@ final class SmithOwn {
         Location anvil = legs == null ? null : AfkTasks.stationNear(AfkTasks.Station.ANVIL, legs[1]);
         if (anvil == null || anvil.getDistance(legs[1]) > Batch29.Chains.LEG_MAX || anvil.getDistance(legs[2]) > Batch29.Chains.LEG_MAX || !Gates.canEnter(p, anvil)) { refusedAnvil++; return; }
         if (!hammer(p)) { refusedKit++; return; }
-        r.chain(AfkTasks.Process.SMITH, rec.name);
+        r.chain(AfkTasks.Process.SMITH, wantOf(rec.name)); // w40: lower case, the form AfkTasks.wants() matches
         r.sell = false; // chain() leaves sell alone; Batch29 set it false: bank the goods
-        RUNS.add(r); FALLBACK.remove(r);
+        if (keepHammer(r.baseline)) hammersKept++; // w40: or the first bank visit banks it and the second haul's anvil step ends the trip
+        RUNS.add(r); FALLBACK.remove(r); CHOSEN.put(r, rec);
         starts++;
         System.out.println("[SmithOwn] " + p.getUsername() + " smiths " + rec.name + " from " + MarketBrain.name(bar) + " at the anvil " + anvil.getX() + "," + anvil.getY()
                 + " (Smithing " + p.getSkills().getStaticLevel(core.game.node.entity.skill.Skills.SMITHING) + ", stock " + MarketBrain.stockOf(rec.product) + "/" + Artisans.target(rec.product) + ")");
@@ -149,10 +175,16 @@ final class SmithOwn {
     static boolean pulse(AfkTasks.Runner r, AfkTasks.Rec rec) {
         if (!ON || !RUNS.contains(r) || FALLBACK.contains(r)) return false;
         Player p = r.p;
+        AfkTasks.Rec mine = CHOSEN.get(r); // w40: the recipe chosen at the start (the wanted words can match a second item, e.g. "iron sword" and Iron longsword)
+        if (mine != null && mine != rec) {
+            if (mine.setsIn(p.getInventory()) <= 0) { shortBars++; r.afterProcess(); return true; } // too few bars left for it: bank them, never an item the demand rule did not pass
+            rec = mine;
+        }
         content.global.skill.smithing.Bars b = content.global.skill.smithing.Bars.forId(rec.product);
         int n = rec.setsIn(p.getInventory());
         if (b == null || n <= 0) return false;
         if (!capOk(System.currentTimeMillis(), n)) { n = Math.max(0, PER_HOUR - hourQueued); if (n <= 0) { refusedCap++; r.afterProcess(); return true; } } // over the hour's cap: bank the bars (never the uncapped makeOne)
+        if (W56Follow.SMITH_MADE) W56Follow.smithBase(r, rec.product, rec.name, p.getInventory().getAmount(rec.product)); // w56 (-Dbots.smith.madeLine): the pack count before this stop's first pulse, log only
         p.getPulseManager().run(new content.global.skill.smithing.SmithingPulse(p, new Item(rec.product), b, n));
         if (!p.getPulseManager().hasPulseRunning()) {
             pulseFail++; FALLBACK.add(r);
@@ -166,5 +198,5 @@ final class SmithOwn {
 
     /** The runner ended (Batch29.Chains.done). */
     static long now0() { return System.currentTimeMillis(); }
-    static void done(AfkTasks.Runner r) { if (r != null) { RUNS.remove(r); FALLBACK.remove(r); } }
+    static void done(AfkTasks.Runner r) { if (r != null) { RUNS.remove(r); FALLBACK.remove(r); CHOSEN.remove(r); } }
 }

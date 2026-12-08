@@ -274,7 +274,7 @@ public final class NavGrid implements StartupListener {
     /** w2 slayer bats (-Dbots.slayer.batsFix, default off): the Dig Site workmen's gate east of Varrock (3296,3428-3429) is never
      *  opened by the engine, so its tiles stop being door tiles, in memory only (NavLocked). Off: nothing changes. */
     static void closeLocked() {
-        if (grid == null || !NavLocked.ON) return;
+        if (grid == null || !(Boolean.getBoolean("bots.slayer.batsFix") && NavLocked.ON)) return; // w54 G15: NavLocked not loaded with its -D off
         try {
             int n = NavLocked.close(grid, X0, Y0, W, H, true, NavLocked.RAW);
             for (Integer i : NavLocked.RAW.keySet()) DOOR_EDGES.remove(i);
@@ -394,6 +394,7 @@ public final class NavGrid implements StartupListener {
             d.writeInt(ONE_RAW.size()); for (java.util.Map.Entry<Integer, int[]> e : ONE_RAW.entrySet()) { d.writeInt(e.getKey()); d.writeInt(e.getValue()[0]); d.writeInt(e.getValue()[1]); }
             d.flush();
         }
+        if (W54Fix.PERSIST) W54Fix.replaceFile(tmp, f); else // w54 G16 (-Dbots.fix.persist): a failed move keeps the good nav-p0.bin
         if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f); }
     }
 

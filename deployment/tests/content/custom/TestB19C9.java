@@ -16,7 +16,7 @@ import java.util.List;
 /**
  * Trial only (-Dtest.b19c9=true -Dsmartbots.count=4 -Dafk.debug=true): batch 19c builder B, B2 = the skilling detectors (design 7):
  * Runner.finish -> Failures.jobEnd (A's table) and the no-gain / no-xp rule in tickOnce. Throwaway AIPlayers with test runners (3-tick
- * pulse like a brain's), on Lumbridge castle's top floor where no tree, rock or NPC is in reach ([Fable] instead of removing world objects:
+ * pulse like a brain's), on Lumbridge castle's top floor where no tree, rock or NPC is in reach (instead of removing world objects:
  * "the trees removed" is a spot with no trees; collected is preset to 3 so the runner waits for respawns instead of quitting):
  *   J1 woodcutting (axe held) with no tree in reach      -> one no-gain, rsub spot-depleted, at 1,000 WORK ticks, ctx.task TREE, then none (once per trip)
  *   J2 copper mining without a pickaxe at the swamp mine  -> wrong-tool (from A's finish table, or no-gain's sub-code wrong-tool)

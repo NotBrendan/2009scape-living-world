@@ -10,7 +10,7 @@ public final class TestP86FunUnit {
     static void check(String name, boolean ok) { if (ok) pass++; else { fail++; System.out.println("FAIL " + name); } }
 
     public static void main(String[] a) {
-        boolean want = a.length > 0 && a[0].equals("on");
+        boolean want = Boolean.getBoolean("bots.summoning") && Boolean.getBoolean("bots.summoning.fun") || a.length > 0 && a[0].equals("on"); // w53: the -D flags decide (run-units passes a path)
         check("flag " + want, Bob.FUN == want);
         // U1-like: pouch pick
         check("pick none", Bob.funPouch(5, 5, 0, 0, 0) == 0);

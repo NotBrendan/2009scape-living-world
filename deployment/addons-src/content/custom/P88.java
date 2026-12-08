@@ -17,6 +17,6 @@ package content.custom;
 final class P88 {
     private P88() { }
     static final boolean ON = Boolean.getBoolean("quest.p88Fix");
-    /** Bots Pikkupstix has resupplied since boot: one hand-out per bot per server run, not per login (Fable b41 review). */
+    /** Bots Pikkupstix has resupplied since boot: one hand-out per bot per server run, not per login (review b41 review). */
     static final java.util.Set<String> HANDED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 }

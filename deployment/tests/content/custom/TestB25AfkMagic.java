@@ -77,7 +77,7 @@ public final class TestB25AfkMagic implements StartupListener {
         AfkTasks.OWNERS.add(h.getUsername().toLowerCase(Locale.ROOT));
         h.getInventory().clear(); h.getBank().clear();
         Item w = h.getEquipment().get(3); if (w != null) h.getEquipment().remove(w);
-        h.setAttribute("tutorial:complete", true); // spare PC: without it Skills.addExperience clamps xp at 175 and AfkMagic reads "xp did not rise" (stall x2)
+        h.setAttribute("tutorial:complete", true); // test PC: without it Skills.addExperience clamps xp at 175 and AfkMagic reads "xp did not rise" (stall x2)
         return h;
     }
     static void level(Player p, int sk, int lv) { p.getSkills().setStaticLevel(sk, lv); p.getSkills().setLevel(sk, lv); }

@@ -235,7 +235,7 @@ final class QuestWolfWhistle {
     /** F8: the second cutscene. Continue to FluffyDialogue stage 6, summon the wolf, its special on the wolpertinger, continue to 60. */
     static QuestSteps.Step fight() {
         final int[] st = {0, 0, 0}; // wait, summon tries, special tries
-        return new QuestSteps.Custom("set the spirit wolf on the wolpertinger", 600, r -> { st[0] = 0; st[1] = 0; }, r -> {
+        return new QuestSteps.Custom("set the spirit wolf on the wolpertinger", 600, r -> { st[0] = 0; st[1] = 0; if (W54Fix.WOLF_RETRY) { st[2] = 0; W54Fix.wolfResets++; } }, r -> { // w54 G21c (-Dbots.fix.wolfRetry): a retry starts its special tries again
             Player p = r.bot;
             if (stage(p) >= 60) return QuestSteps.St.DONE;
             if (st[0] > 0) { st[0]--; return QuestSteps.St.RUNNING; }
@@ -375,14 +375,15 @@ final class QuestWolfWhistle {
             int bones = need - p.getInventory().getAmount(BONES);
             if (bones > 0 && !Boolean.getBoolean("quests.noStock") && MarketBrain.stockOf(BONES) > 0) {
                 int got = Ledger.consume(p, BONES, bones, "quest");
-                if (got > 0) { p.getInventory().add(new Item(BONES, got)); r.log("  [WolfWhistle] bought " + got + " wolf bones from bot stock"); }
+                if (got > 0) { if (W51Coin.ADD_FAIL) W51Coin.packOr(p, BONES, got, "quest bones"); else p.getInventory().add(new Item(BONES, got)); r.log("  [WolfWhistle] bought " + got + " wolf bones from bot stock"); }
             }
             int shards = 7 * need - p.getInventory().getAmount(SHARDS), empty = need - p.getInventory().getAmount(EMPTY);
             if ((shards > 0 || empty > 0) && home(p)) {
                 long bill = (long) Math.max(0, shards) * Summon.SHARD_PRICE + (long) Math.max(0, empty) * Summon.POUCH_PRICE;
                 if (Ledger.Wallet.pay(p, bill)) {
+                    if (W51Coin.ADD_FAIL) { W51Coin.packOr(p, SHARDS, shards, "quest shards"); W51Coin.packOr(p, EMPTY, empty, "quest pouches"); } else { // w51 follow-up (-Dbots.coin.addFail)
                     if (shards > 0) p.getInventory().add(new Item(SHARDS, shards));
-                    if (empty > 0) p.getInventory().add(new Item(EMPTY, empty));
+                    if (empty > 0) p.getInventory().add(new Item(EMPTY, empty)); }
                     r.log("  [WolfWhistle] paid Pikkupstix " + bill + " gp for " + Math.max(0, shards) + " shards and " + Math.max(0, empty) + " pouches");
                 }
             }

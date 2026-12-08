@@ -243,6 +243,7 @@ final class Slayer {
     static boolean underVannaka(Location l) { return l != null && l.getZ() == 0 && l.getY() > 6400 && l.getDistance(VANNAKA_AT) <= VANNAKA_NEAR; }
     /** slayer4: the distance the walk gates use. Vannaka with a door: from the door, 0 underground by him; else (or no door) the old getDistance. Pure. */
     static double masterDist(Location here, Master m, Location door) {
+        if (W47Slayer.ON && m == Master.MAZCHNA) return W47Hooks.dist(here); // w47-slayer: Mazchna in Canifis
         if (DURADEL && m == Master.DURADEL) return W13Duradel.dist(here); // w13 lane B: 0 inside Shilo, else to the cart
         if (CHAELDAR && m == Master.CHAELDAR) return W9Chaeldar.dist(here); // w9 lane D: 0 inside Zanaris, else to the shed
         if (m != Master.VANNAKA || door == null) return here.getDistance(masterAt(m));
@@ -286,6 +287,7 @@ final class Slayer {
         int teles, paidSnap = -1; long capLog; // slayer6 C: paid teleports on this task, the CoinWatch count at the task trip start, log rate
         Set<Tasks> pre; String preWhy; // slayer6 A: chooseMaster's predicted Vannaka open set, reused by the errand's pre-travel check
         Tasks shut; long shutUntil; // slayer8 d: the task dropped after parks, not taken again until then
+        Master w47Pick; long w47PickAt, w47HoldV, w47HoldM, w47PoorUntil; int w47Hat; // w47-slayer (-Dbots.slayer.ladder): the rung picked and not yet answered by a task, the holds after a fruitless errand, the poor-at-Turael hold
     }
 
     // ---------------- pure functions (TestP54SlayerPick) ----------------
@@ -512,7 +514,7 @@ final class Slayer {
         try { if (!CoinWatch.ON) return -1; java.util.concurrent.atomic.AtomicInteger a = CoinWatch.PAID.get(bot.getUsername().toLowerCase(Locale.ROOT)); return a == null ? 0 : a.get(); } catch (Throwable t) { return -1; }
     }
     /** slayer6 A: where the bot will stand when it talks to this master (Vannaka: the door on the surface when the door is on). */
-    static Location stand(Master m) { if (DURADEL && m == Master.DURADEL) return W13Duradel.out(); if (CHAELDAR && m == Master.CHAELDAR) return W9Chaeldar.out(); if (m != Master.VANNAKA) return TURAEL; Location d = DOOR ? door() : null; return d != null ? d : VANNAKA_AT; }
+    static Location stand(Master m) { if (W47Slayer.ON && m == Master.MAZCHNA) return W47Hooks.at(); if (DURADEL && m == Master.DURADEL) return W13Duradel.out(); if (CHAELDAR && m == Master.CHAELDAR) return W9Chaeldar.out(); if (m != Master.VANNAKA) return TURAEL; Location d = DOOR ? door() : null; return d != null ? d : VANNAKA_AT; }
     static String cut(String x, int n) { return x == null ? "" : x.length() <= n ? x : x.substring(0, n) + "..."; }
 
     /** bughunt-a: chooseMaster's whole decision, pure: canVannaka then masterFor. */
@@ -539,8 +541,8 @@ final class Slayer {
         String n = m.name().toLowerCase(Locale.ROOT);
         return Character.toUpperCase(n.charAt(0)) + n.substring(1);
     }
-    static Location masterAt(Master m) { return DURADEL && m == Master.DURADEL ? W13Duradel.AT : m == Master.VANNAKA ? VANNAKA_AT : CHAELDAR && m == Master.CHAELDAR ? W9Chaeldar.AT : TURAEL; }
-    static String masterPlace(Master m) { return DURADEL && m == Master.DURADEL ? "Shilo Village" : m == Master.VANNAKA ? "Edgeville Dungeon" : CHAELDAR && m == Master.CHAELDAR ? "Zanaris" : "Burthorpe"; }
+    static Location masterAt(Master m) { return W47Slayer.ON && m == Master.MAZCHNA ? W47Hooks.at() : DURADEL && m == Master.DURADEL ? W13Duradel.AT : m == Master.VANNAKA ? VANNAKA_AT : CHAELDAR && m == Master.CHAELDAR ? W9Chaeldar.AT : TURAEL; }
+    static String masterPlace(Master m) { return W47Slayer.ON && m == Master.MAZCHNA ? "Canifis" : DURADEL && m == Master.DURADEL ? "Shilo Village" : m == Master.VANNAKA ? "Edgeville Dungeon" : CHAELDAR && m == Master.CHAELDAR ? "Zanaris" : "Burthorpe"; }
 
     /** Turael would hand out this task (so a Turael swap cannot replace it). */
     static boolean onTuraelList(Tasks t) {
@@ -555,7 +557,7 @@ final class Slayer {
         for (Master.Task mt : Master.VANNAKA.tasks) if (mt != null && mt.task != null && mt.task.levelReq <= 1 && !VANNAKA_DENY.contains(mt.task.name())) out.add(mt.task);
         return out;
     }
-    static Set<Tasks> allowFor(Master m) { return DURADEL && m == Master.DURADEL ? W13Duradel.allow() : m == Master.VANNAKA ? vannakaAllow() : CHAELDAR && m == Master.CHAELDAR ? W9Chaeldar.allow() : ALLOW; }
+    static Set<Tasks> allowFor(Master m) { return W47Slayer.ON && m == Master.MAZCHNA ? W47Hooks.allow() : DURADEL && m == Master.DURADEL ? W13Duradel.allow() : m == Master.VANNAKA ? vannakaAllow() : CHAELDAR && m == Master.CHAELDAR ? W9Chaeldar.allow() : ALLOW; }
 
     static boolean matches(Set<String> taskNames, String[] jobNames) {
         if (taskNames == null || taskNames.isEmpty() || jobNames == null) return false;
@@ -643,6 +645,7 @@ final class Slayer {
     /** Per master (item 5): Turael as before; Vannaka from vannakaAllow(), printed once when built. */
     static final Set<String> NO_HUNT_SAID = java.util.concurrent.ConcurrentHashMap.newKeySet(); // brain1 (live audit L5): each "no hunt for" line once
     static Set<Tasks> served(Master master) {
+        if (W47Slayer.ON && master == Master.MAZCHNA) return W47Hooks.served(); // w47-slayer: Mazchna's list has its own cache
         boolean v = master == Master.VANNAKA, c = CHAELDAR && master == Master.CHAELDAR; // c: w9 lane D (off: always false)
         boolean d = DURADEL && master == Master.DURADEL; // w13 lane B (off: always false)
         Set<Tasks> s = d ? servedD : c ? servedC : v ? servedV : served;
@@ -1056,6 +1059,7 @@ final class Slayer {
             if (!errandDue(true, has, now, s.skipUntil, revisit ? 0 : s.nextErrand, coins, combatJob, questBusy, other, fighting, dice, POOR_OK)) return false;
             if (brokeStop8(FIX8, coins)) { s.nextErrand = now + FIX6_SHORT_MS; BROKE_SKIPS++; skipped(bot, "broke (" + coins + " gp): the task trip needs " + BROKE8 + " gp"); return false; } // slayer8 c
             Master to = VANNAKA ? chooseMaster(b) : Master.TURAEL; // item 5 (off: Turael, as before)
+            if (to == null && Boolean.getBoolean("bots.slayer.masterFloor")) to = W174SlayerFloor.pick(b); // w174 (off: no class init, no line): combat 100+ the ladder leaves without a master -> highest master met
             if (to == null) { s.nextErrand = now + ERRAND_COOL_MS; if (FIX6) skipped(bot, "no master for combat " + bot.getProperties().getCurrentCombatLevel()); return false; } // F1: no master now: cool down, no openSet every trip end
             if (served(to).isEmpty()) { if (DOOR) s.nextErrand = now + ERRAND_COOL_MS; return false; } // slayer4 (audit M3): refusals after chooseMaster cool down
             double md = masterDist(bot, to); // slayer4: flag off = getDistance(masterAt(to)), as before
@@ -1065,7 +1069,7 @@ final class Slayer {
             if (POOR_OK && coins < MIN_COINS && md > AfkTasks.Runner.TELEPORT_MIN) { if (DOOR) s.nextErrand = now + ERRAND_COOL_MS; return false; } // item 8: far + under 5k stays a no
             if (FIX6 && OPEN_CHECK && !has) { // slayer6 A: is there a task to be had at the master? decided here, before the walk or the fare
                 int openN; String closed;
-                if (to == Master.VANNAKA && s.pre != null) { openN = minus8(FIX8, s.pre, s.shut, s.shutUntil, now).size(); closed = s.preWhy; }
+                if ((to == Master.VANNAKA || W47Slayer.ON && to == Master.MAZCHNA) && s.pre != null) { openN = minus8(FIX8, s.pre, s.shut, s.shutUntil, now).size(); closed = s.preWhy; }
                 else {
                     boolean pays = md > AfkTasks.Runner.TELEPORT_MIN && !WALK_ONLY && fareOk(bot);
                     StringBuilder w = new StringBuilder();
@@ -1100,6 +1104,7 @@ final class Slayer {
             Master to = s.errandTo != null ? s.errandTo : Master.TURAEL; // item 5 (off: always Turael)
             boolean fighting = false; try { fighting = bot.inCombat() || bot.getProperties().getCombatPulse().isAttacking(); } catch (Throwable ignored) { }
             if (fighting) return; // let the fight finish before walking or talking
+            if (W47Slayer.ON && to == Master.MAZCHNA && bot.getLocation().getDistance(masterAt(to)) > 3 && W47Hooks.go(bot, s)) return; // w47-slayer: over the Salve by the fare
             if (bot.getLocation().getDistance(masterAt(to)) > 3) { if (DOOR && to == Master.VANNAKA && doorGo(bot, s)) return; if (DURADEL && to == Master.DURADEL && W13Duradel.go(bot, s)) return; if (CHAELDAR && to == Master.CHAELDAR && W9Chaeldar.go(bot, s)) return; go(bot, masterAt(to), s); return; }
             b.slay = 2;
             SlayerManager m = ensure(bot);
@@ -1107,11 +1112,13 @@ final class Slayer {
             int[] sizeRolls = {0};
             Set<Tasks> allow = served(to);
             if (SlayerOnly.ONLY1 && to == Master.TURAEL) allow = SlayerOnly.add(b, allow); // W8 (-Dbots.slayer.only1): crawling hands, banshees for a bot that qualifies
+            if (W47Slayer.ON) allow = W47Hooks.add(b, to, allow, !m.hasTask()); // w47-slayer: the Slayer-only tasks at every master, the kit bought there
             StringBuilder closed = OPEN_CHECK ? new StringBuilder() : null;
             if (OPEN_CHECK && !m.hasTask()) { // P80: only tasks with an open hunt for this bot; the rest re-roll
                 allow = openSet(b, allow, closed);
                 if (FIX8) { Set<Tasks> a8 = minus8(true, allow, s.shut, s.shutUntil, now); if (a8 != allow) { closed.append(s.shut.name()).append("(dropped after parks) "); allow = a8; } } // slayer8 d
                 System.out.println("[Slayer] " + bot.getUsername() + " open " + allow.size() + "/" + served(to).size() + " " + allow + (closed.length() > 0 ? " closed: " + closed.toString().trim() : ""));
+                if (W47Slayer.ON && allow.isEmpty()) W47Hooks.noneOpen(b, to, closed); // w47-slayer: a poor bot with nothing open at Turael is held off
                 if (allow.isEmpty()) { s.skipUntil = now + (FIX6 ? skipCool(closed.toString()) : SKIP_MS); System.out.println("[Slayer] " + bot.getUsername() + " no open task, skip"); SKIPPED++; OPEN_NONE++; outcome(bot, "no task (none open at the master)"); end(b); return; }
             }
             final Set<Tasks> al = allow; final int[] rolls = {0};
@@ -1132,6 +1139,7 @@ final class Slayer {
             System.out.println("[Slayer] " + bot.getUsername() + " assigned " + t.name() + " x" + m.getAmount() + " names " + s.names);
             ASSIGNED++;
             if (CHAELDAR && s.master == Master.CHAELDAR) W9Chaeldar.assigned(bot, t.name(), m.getAmount()); if (DURADEL && s.master == Master.DURADEL) W13Duradel.assigned(bot, t.name(), m.getAmount()); // w9 lane D
+            if (W47Slayer.ON) W47Hooks.assigned(b, s.master, t, m.getAmount()); // w47-slayer
             outcome(bot, "assigned " + t.name() + " x" + m.getAmount() + " (" + masterName(s.master) + ", rolls " + rolls[0] + ")");
             end(b);
         } catch (Throwable ex) { System.out.println("[Slayer] tick " + (bot != null ? bot.getUsername() : "?") + ": " + ex); outcome(bot, "no task (error)"); end(b); }
@@ -1159,6 +1167,7 @@ final class Slayer {
         }
         Master m = ladder7(combat, eff, done, openN >= 0, openN >= 0, Math.max(0, openN), SmartAdventurers.RNG.nextBoolean(), FIX6, FIX7);
         if (CHAELDAR) m = W9Chaeldar.choose(b, m, combat, eff, done); if (DURADEL) m = W13Duradel.choose(b, m, combat, eff, done); // w9 lane D: after the ladder's coin (no draw added), Chaeldar when the bot qualifies
+        if (W47Slayer.ON) m = W47Hooks.choose(b, m, combat, eff, done); // w47-slayer (-Dbots.slayer.ladder): the master by combat level, stepping down (no draw)
         if (!"pre".equals(why)) System.out.println("[Slayer] " + bot.getUsername() + " ladder combat " + combat + "/" + eff + " done " + done + " vannaka " + (can ? "yes" : "no") + " (" + why + ") -> " + (m == null ? "none" : masterName(m)));
         if (m == Master.VANNAKA) LADDER_V++;
         return m;
@@ -1215,6 +1224,7 @@ final class Slayer {
         if (b.runner != null || b.errand() || b.errandFor != null || b.companion != null) return false;
         try { if (bot.inCombat() || bot.getProperties().getCombatPulse().isAttacking()) return false; } catch (Throwable ignored) { }
         Master to = s.pending == Blocked.CANCEL ? (s.master != null ? s.master : Master.TURAEL) : Master.TURAEL;
+        if (W47Slayer.ON && to == Master.MAZCHNA && W47Hooks.cancelOff(bot)) return false; // w47-slayer: no cancel errand to Mazchna from west of the Salve without the fare (pending kept)
         double d = masterDist(bot, to); // F2: the same walk gates as the task errand (pending kept); slayer4: flag off = getDistance(masterAt(to))
         if (!NavWalker.ON && d <= AfkTasks.Runner.TELEPORT_MIN) return false;
         if (d > AfkTasks.Runner.TELEPORT_MIN && Ledger.Wallet.coins(bot) < MIN_COINS) return false;

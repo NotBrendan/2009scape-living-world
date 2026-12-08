@@ -1,64 +1,26 @@
 # 2009scape Living World Add-ons
 
+> **Taking a break.** I'm pausing updates to this project for now. It runs as it is, and
+> everything I learned along the way is written down. Issues and pull requests are very welcome,
+> and I'll appreciate any contribution, big or small. If you want somewhere to start, the open
+> work is laid out in [research/](research/README.md) with the homework already done.
+
 Server add-ons for [2009scape](https://2009scape.org) that fill a private world with about 100 bots
 who play the way 2009 players did. They train every skill from Attack to Summoning, take Slayer
 tasks, tend farm patches, gather, craft, trade on the Grand Exchange, haggle in chat, do real
-quests, avoid danger, join crews, take breaks and get themselves unstuck. The bots are plain server
-classes loaded ahead of an unmodified `server.jar`: no outside AI service, nothing to pay for.
+quests, avoid danger, join crews, take breaks and get themselves unstuck.
+
+The bots are plain server classes loaded ahead of an unmodified `server.jar`. There is no outside
+AI service and nothing to pay for.
+
+**Jump to:** [Quick start](#quick-start) · [What the bots do](#what-the-bots-do) ·
+[How far along it is](#how-far-along-it-is) · [Open work](#open-work-where-to-help) ·
+[How it works](#how-it-works) · [Docs](#reading-on)
 
 > **Before you start:** the newer behaviour is behind switches that are off by default, so a fresh
-> install starts with the older, simpler bots. Turn on the recommended switches (see
+> install starts with the older, simpler bots. Turn on the recommended switches (step 6 of the
 > [Quick start](#quick-start)) to get everything described on this page. Not affiliated with or
 > endorsed by Jagex or the 2009scape project.
-
-## What's new (November 2026)
-
-The big change: bots now **train skills the way players do**, not just gather and fight. Each new
-behaviour has its own switch. Every switch in
-[deployment/recommended-flags.txt](deployment/recommended-flags.txt) (83 of them) was tested in
-paired runs, with the switch on and off, and in scripted scenarios before it was added to that list.
-
-The chart estimates how much of a real 2009 player's activity in each skill the bots cover with the
-recommended switches on, judged from a day of server logs (only behaviour actually seen counts).
-The orange mark is the goal for that skill.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/skills-vs-target-dark.svg">
-  <img alt="Bar chart: estimated share of each skill the bots cover compared with a real 2009 player, recommended switches on. Highest Mining 64% (goal 75%), Hitpoints 62% (75%), Attack 55% (70%), Fishing 51% (70%). Lowest Construction 6% (25%), Hunter 8% (30%), Herblore 18% (45%), Runecrafting 19% (45%). Mean 34.8% against a 54.6% goal." src="docs/img/skills-vs-target-light.svg" width="820">
-</picture>
-
-Highlights by area (the full list is in [docs/CHANGELOG.md](docs/CHANGELOG.md)):
-
-* **Combat:** stance plans and a Defence share, weapons chosen for the monster, special attack
-  weapons, amulets and armour above rune, a melee fallback for rangers, cheaper food, and a safe
-  retreat when a fight goes wrong.
-* **Slayer:** tasks from Turael and Vannaka, with points, banking first, tasks a bot can afford,
-  and fixes for bats, ice giants and Vannaka's door. Chaeldar and Duradel are included but not in
-  the recommended set; turn on `bots.slayer.chaeldar` and `bots.slayer.duradel` to try them.
-* **Summoning:** Wolf Whistle, pouches, healing and combat familiars, and a beast of burden from
-  Summoning 13.
-* **Gathering and other skills:** the Mining and Fishing Guilds, sharks, power mining, tree and
-  herb farm runs, bird hunting, Barbarian agility laps, Ardougne pickpocketing, and nature and law
-  rune runs.
-* **Artisan skills:** smiths smelt their own bars, fletchers make arrows and their own bows, cooks
-  burn less and use fires, planks for Construction, enchanting and High Alchemy.
-* **Economy safety:** a clerk with a daily budget and a coin watch that tells the normal hourly
-  swing from a real drain, so the extra spending cannot quietly empty the bots' purses.
-
-## What the add-ons do
-
-| Area | What players see | Main classes |
-| --- | --- | --- |
-| **Smart adventurers** | About 100 bots with goals, shifts, breaks, moods, crews and real gear. They roam, fight, mine, chop, fish, bank, shop on foot and buy upgrades. | `SmartAdventurers`, `AfkTasks` (the trip runner), `BotLife`, `ServiceBots`, `HuntMap`, `Preflight` |
-| **Skill training** (new) | Bots spread their time across skills, use the guilds, and train Summoning, Farming, Hunter, Thieving, Agility, Runecrafting, Construction, Magic and Prayer. | `Artisans`, `MineGuild`, `RcRun`, `Bob` (beast of burden), `Farming`, and the `W*Skills` classes |
-| **Slayer** (new) | Up to four masters, real task lists, points, banking first and a trip home. | `Slayer`, `W9Chaeldar`, `W13Duradel`, `HuntMap` |
-| **Economy** | Gatherers sell hauls to artisans, bot buyers or the Exchange. Prices follow the guide, drift towards shortages and react to bounties. Coins have sinks and caps, so nothing floods or drains. | `Ledger`, `MarketBrain`, `Economy`, `Deals`, `Artisans`, `Bounty`, `PriceDrift`, `BotPrices`, `CoinWatch` |
-| **Chat and haggling** | Bots answer directions, prices, quest hints and small talk, haggle over a stack of ore, and chime in on each other. | `BotChat`, `TradeTalk`, `Haggle`, `Bargain`, `PlayerTrades`, `TravellingTraders` |
-| **Questing bots** | 18 scripted quests (Cook's Assistant to Shield of Arrav, plus Wolf Whistle for Summoning) run through the server's real dialogue, with the server's own rewards. | `QuestRunner`, `QuestScript`, `QuestSteps`, `QuestFloors`, `DialogueDriver`, `Quest*` |
-| **Pathing** | Bots learn the map by walking it, remember which crossings fail, respect skill and quest gates, avoid danger, and can use a grid planner. | `RouteMap`, `Gates`, `Heat`, `NavGrid`, `NavPlanner`, `NavWalker`, `Surveyors`, `Explorers`, `Resources` |
-| **Shows near players** | Arm-wrestles, dance-offs, boasts and races at hubs, a wave for newcomers, a comment when someone gets rescued. Only where a real player can see it. | `Spectacle`, `Scenes`, `Companions`, `BotRun` |
-| **Safety nets** | A watchdog rescues stuck bots, a coin-drain alarm watches the money supply, failures are recorded so a fix can be replayed on the exact trip. | `Watchdog`, `Failures`, `Scenarios`, `EconReplayer`, `SurveyWriter` |
-| **Client plugins** (optional) | Quality-of-life plugins for the 2009scape client: borderless fullscreen, minimap zoom, no idle logout, plus adapted community plugins. | `deployment/client-plugins/` |
 
 ## Quick start
 
@@ -73,6 +35,77 @@ Highlights by area (the full list is in [docs/CHANGELOG.md](docs/CHANGELOG.md)):
    command). Without them you get the older, simpler bots.
 
 Every step with the exact commands and every flag is in [INSTALL.md](INSTALL.md).
+
+## What the bots do
+
+| Area | What players see | Main classes |
+| --- | --- | --- |
+| **Smart adventurers** | About 100 bots with goals, shifts, breaks, moods, crews and real gear. They roam, fight, mine, chop, fish, bank, shop on foot and buy upgrades. | `SmartAdventurers`, `AfkTasks` (the trip runner), `BotLife`, `ServiceBots`, `HuntMap`, `Preflight` |
+| **Skill training** | Bots spread their time across all 24 skills. They use the Mining and Fishing Guilds, step up to better fish, cut gems, tan and work leather, spin wool and flax, mix potions, bury better bones, steal from stalls, run agility laps, and train Summoning, Farming, Hunter, Runecrafting, Construction and Magic. | `Artisans`, `MineGuild`, `RcRun`, `Bob` (beast of burden), `Farming`, and the `W*` skill classes |
+| **Combat and Slayer** | Stance plans, a weapon picked for the monster, special attacks, a melee fallback for rangers, cheaper food and safe retreats. Slayer tasks from Turael, Vannaka, Chaeldar and Duradel, with points, banking first and a trip home. | `Slayer`, `W9Chaeldar`, `W13Duradel`, `HuntMap` |
+| **Artisans** | A small roster of smiths, fletchers, cooks, crafters and herbalists who buy inputs, make goods and stock the Exchange. They smelt their own bars, string crossbows, make symbols and grapples, and can borrow a small capped loan to get started. | `Artisans`, `W130Rows`, `W131Craft`, `W133Herb`, `W101Ubow`, `W147Capital` |
+| **Economy** | Gatherers sell hauls to artisans, bot buyers or the Exchange. Prices follow the guide, drift towards shortages and react to bounties. Coins have sinks and caps, and every coin a bot spends is counted, so nothing floods or drains. | `Ledger`, `MarketBrain`, `Economy`, `Deals`, `Bounty`, `PriceDrift`, `BotPrices`, `CoinWatch` |
+| **Chat and haggling** | Bots answer directions, prices, quest hints and small talk with human timing, haggle over a stack of ore, and chime in on each other. | `BotChat`, `TradeTalk`, `Haggle`, `Bargain`, `PlayerTrades`, `TravellingTraders` |
+| **Questing bots** | 18 scripted quests (Cook's Assistant to Shield of Arrav, plus Wolf Whistle for Summoning) run through the server's real dialogue, with the server's own rewards. | `QuestRunner`, `QuestScript`, `QuestSteps`, `QuestFloors`, `DialogueDriver`, `Quest*` |
+| **Pathing** | Bots learn the map by walking it, remember which crossings fail, respect skill and quest gates, avoid danger, and can use a grid planner. | `RouteMap`, `Gates`, `Heat`, `NavGrid`, `NavPlanner`, `NavWalker`, `Surveyors`, `Explorers`, `Resources` |
+| **Shows near players** | Arm-wrestles, dance-offs, boasts and races at hubs, a wave for newcomers, a comment when someone gets rescued. Only where a real player can see it. | `Spectacle`, `Scenes`, `Companions`, `BotRun` |
+| **Safety nets** | A watchdog rescues stuck bots, stranded bots walk home, a coin-drain alarm watches the money supply, and failures are recorded so a fix can be replayed on the exact trip. | `Watchdog`, `Failures`, `Scenarios`, `EconReplayer`, `CoinWatch`, `SurveyWriter` |
+| **Client plugins** (optional) | Quality-of-life plugins for the 2009scape client: borderless fullscreen, minimap zoom, no idle logout, plus adapted community plugins. | `deployment/client-plugins/` |
+
+## How far along it is
+
+The goal is bots that cover a real 2009 player's range in every skill. The chart is an honest
+estimate of how close they are with the recommended switches on, judged from a day of server logs.
+Only behaviour that was actually seen in the logs counts. The orange mark is the goal for that
+skill; the gap between bar and mark is the open work.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/skills-vs-target-dark.svg">
+  <img alt="Bar chart: estimated share of each skill the bots cover compared with a real 2009 player, recommended switches on. Highest Mining 67% (goal 75%), Hitpoints 62% (75%), Fishing 57% (70%), Attack 55% (70%). Lowest Construction 7% (25%), Hunter 8% (30%), Runecrafting 19% (45%), Herblore 21% (45%). Mean 36.8% against a 54.6% goal." src="docs/img/skills-vs-target-light.svg" width="820">
+</picture>
+
+### What's new in this release (December 2026)
+
+This is the last update before the break. The full list is in
+[docs/CHANGELOG.md](docs/CHANGELOG.md).
+
+* **More skills trained properly:** a leather ladder and gem cutting for Crafting, low-level gold
+  jewellery, wool and flax spinning, potions for Herblore, a bone ladder for Prayer, a fishing
+  ladder from net to shark, Ardougne stalls for Thieving, chinchompas for Hunter, and building in
+  the bot's own house for Construction.
+* **Magic that pays its way:** superheat inside a spending budget, enchanting priced with the
+  runes a bot already holds, and a teleport animation that looks right.
+* **All four Slayer masters:** Chaeldar and Duradel join the recommended set.
+* **Busier artisans:** crossbow strings and unstrung crossbows, holy symbols, grapples and
+  herblore rows, shop-bought sand and soda ash, and a capped guild loan for artisans who start
+  with an empty purse.
+* **Coins that add up:** the places where a bot could lose or gain coins without a record were
+  closed one by one.
+* **Safer and more human:** stranded bots get home, chat replies have human timing, logouts are
+  staggered, and a bot's look stays the same between sessions.
+* **187 recommended switches**, up from 83, each tested in paired runs with the switch on and off.
+
+## Open work: where to help
+
+Everything that was started and not finished is written up in **[research/](research/README.md)**:
+30 topic pages, each with what was found, why it is not done, what to try next and how you would
+know it works. [research/how-we-test.md](research/how-we-test.md) explains the testing method in
+plain terms. These eight would move the game the most:
+
+| Topic | What is open |
+| --- | --- |
+| [Full-bank stuck bots](research/full-bank-stuck-bots.md) | A bot with a full bank and a full pack stops working for good. A fix is built and needs its test finished. |
+| [Alchemy at scale](research/alchemy-at-scale.md) | High Alchemy almost never casts. The fix passed two tests; three small things stand between it and release. |
+| [Poor bots casting magic](research/poor-bots-casting-magic.md) | Magic sits at 28% because most bots cannot afford runes. A capped allowance passed its test and was not shipped. |
+| [One-coin prices](research/price-table-one-coin-items.md) | 85 items are priced at 1 coin, which blinds every value check the bots make. A repair is built and being tested. |
+| [Glass chain](research/glass-chain.md) | Glassblowing would carry bots from Crafting 5 to 10. Built; it needs one six-hour test. |
+| [Slayer ladder and master floor](research/slayer-ladder-and-master-floor.md) | High-combat bots end up with no master. The floor fix passed; the gear ladder is inconclusive. |
+| [Runecrafting altar loop](research/runecrafting-altar-loop.md) | The rune maker never plans a batch. Two fixes passed world tests; the base loop is not on yet. |
+| [Items missing from the market](research/items-missing-from-market.md) | Four in five tradeable items never move. An open question: which ones matter to players? |
+
+Not sure where to begin? [research/items-after-the-pause.md](research/items-after-the-pause.md)
+ranks the item topics by what to test first, and [CONTRIBUTING.md](CONTRIBUTING.md) covers the
+ground rules and how to test a change.
 
 ## How it works
 
@@ -139,15 +172,17 @@ quest runner) are in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 
 ## Reading on
 
-* [INSTALL.md](INSTALL.md): build, seed data, flags, client plugins.
-* [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md): the diagrams.
-* [docs/bot-behaviour.md](docs/bot-behaviour.md): every behaviour and the flag that controls it.
-* [docs/TECHNICAL-REFERENCE.md](docs/TECHNICAL-REFERENCE.md): the long version, class by class.
-* [docs/questing-bots.md](docs/questing-bots.md): how the quest scripts work and how to add one.
-* [docs/CHANGELOG.md](docs/CHANGELOG.md): what shipped, by month.
-* [deployment/recommended-flags.txt](deployment/recommended-flags.txt): the recommended feature switches.
-* [deployment/tests/README.md](deployment/tests/README.md): the test harness, for contributors (it
-  runs throwaway worlds on `127.0.0.1`).
+| If you want to | Read |
+| --- | --- |
+| Install it | [INSTALL.md](INSTALL.md): build, seed data, flags, client plugins |
+| Turn on the full behaviour | [deployment/recommended-flags.txt](deployment/recommended-flags.txt) |
+| See how it fits together | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md): the diagrams |
+| Look up a behaviour or a flag | [docs/bot-behaviour.md](docs/bot-behaviour.md) |
+| Read the code with a guide | [docs/TECHNICAL-REFERENCE.md](docs/TECHNICAL-REFERENCE.md): class by class |
+| Add a quest script | [docs/questing-bots.md](docs/questing-bots.md) |
+| See what changed | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
+| Pick up open work | [research/README.md](research/README.md) and [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Run the tests | [deployment/tests/README.md](deployment/tests/README.md): throwaway worlds on `127.0.0.1` |
 
 ## Credits and license
 

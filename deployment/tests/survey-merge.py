@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Survey farm merge (spare PC, batch 18): combine the farm worlds' learned survey files with the live seed into one candidate.
+"""Survey farm merge (test PC, batch 18): combine the farm worlds' learned survey files with the live seed into one candidate.
 
 usage: py -3 -I survey-merge.py [--layout <layout.json>] [--date YYYY-MM-DD] [--worlds <dir> ...]
   Paths come from <farm root>/farm/layout.json (liveSeed, results); never hardcoded. Inputs: liveSeed/data/survey and each

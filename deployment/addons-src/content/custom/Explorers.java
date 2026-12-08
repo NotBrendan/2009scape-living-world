@@ -214,13 +214,15 @@ public final class Explorers implements StartupListener {
         bot.getSkills().updateCombatLevel();
         if (agi >= 50) { // the high band also tests the shortcuts behind quest gates and tolls: every gated quest done, toll money in the bank (a data collector, not an economy bot)
             int q = 0; try { q = Gates.seedAll(bot); } catch (Throwable e) { System.out.println("[Explore] seedAll: " + e); }
-            try { bot.getBank().add(new core.game.node.item.Item(995, 500)); } catch (Throwable ignored) { }
+            if (W52Coin.EXPLORER_FLOAT) W52Coin.explorerFloat(bot); // w52 (-Dbots.coin.explorerFloat): through Ledger.Wallet.give, counted
+            else try { bot.getBank().add(new core.game.node.item.Item(995, 500)); } catch (Throwable ignored) { }
             System.out.println("[Explore] " + bot.getUsername() + " carries " + q + " gated quests and 500 gp for tolls");
         }
         Tunneller t = new Tunneller(agi);
         new GeneralBotCreator(t, bot);
         GameWorld.getPulser().submit(new core.game.system.task.Pulse(3) {
-            @Override public boolean pulse() { if (!bot.isActive()) return true; try { t.tick(); } catch (Throwable e) { System.out.println("[Explore] " + bot.getUsername() + ": " + e); } return false; }
+            @Override public boolean pulse() { if (W52Coin.EXPLORER_FLOAT && !bot.isActive()) { W52Coin.floatHome(bot); return true; } // w52 follow-up: a logged-out surveyor's float leftover is sunk
+                if (!bot.isActive()) return true; try { t.tick(); } catch (Throwable e) { System.out.println("[Explore] " + bot.getUsername() + ": " + e); } return false; }
         });
         BotChat.activity(bot, () -> "testing tunnels and shortcuts");
         System.out.println("[Explore] " + bot.getUsername() + " set out as a tunnel surveyor (agility " + agi + ")");
@@ -275,6 +277,7 @@ public final class Explorers implements StartupListener {
                 System.out.println("[Explore] " + bot.getUsername() + " (agility " + agility + ") retired: nothing left to test for me (" + settled + " settled or tested this week, " + gated + " behind levels, quests or items for me, " + skipped + " unreachable for now; " + done + " tested this time)");
                 TUNNELS_RETIRED.incrementAndGet();
                 BotChat.clearActivity(bot);
+                if (W52Coin.EXPLORER_FLOAT) W52Coin.floatHome(bot); // w52 follow-up (-Dbots.coin.explorerFloat): the float's leftover is sunk before the bot is cleared
                 try { Bob.leave(bot, "retire"); } catch (Throwable ignored) { } try { ((AIPlayer) bot).clear(); } catch (Throwable t) { System.out.println("[Explore] could not retire " + bot.getUsername() + ": " + t); }
                 nextThink = Long.MAX_VALUE;
                 return;

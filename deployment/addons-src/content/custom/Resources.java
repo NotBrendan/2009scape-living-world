@@ -96,6 +96,7 @@ final class Resources {
     static final java.util.concurrent.atomic.AtomicInteger HUNT_SKIP_POCKET = new java.util.concurrent.atomic.AtomicInteger(), HUNT_SKIP_MYRE = new java.util.concurrent.atomic.AtomicInteger();
     /** True when the flag is on and this bot can't walk to the hunt spot: callers skip the job. */
     static boolean skipHunt(core.game.node.entity.player.Player bot, Location spot) {
+        if (W54Fix.P84_FIRST && !SKIP_UNREACHABLE_HUNTS && spot != null && W54Fix.p84First(P84.ON, spot.getX(), spot.getY(), spot.getZ())) { W54Fix.p84Firsts++; P84.count("hunt-skip", P84.SKIP, (bot == null ? "?" : bot.getUsername()) + " at " + spot.getX() + "," + spot.getY()); return true; } // w54 G20b (-Dbots.fix.p84First): the pocket skip without -Dhunt.skipUnreachable
         if (!SKIP_UNREACHABLE_HUNTS || spot == null || spot.getZ() != 0) return false;
         if (P84.ON && P84.inPocket(spot.getX(), spot.getY())) { P84.count("hunt-skip", P84.SKIP, (bot == null ? "?" : bot.getUsername()) + " at " + spot.getX() + "," + spot.getY()); return true; } // P84 fix 2: Karamja's jogre/monkey pocket
         boolean ns = false;
@@ -152,7 +153,7 @@ final class Resources {
         loaded = true;
         try {
             File f = file(); if (!f.exists()) return;
-            JSONObject root = (JSONObject) new JSONParser().parse(new FileReader(f));
+            JSONObject root = (JSONObject) (W54Fix.PERSIST ? W54Fix.parseJson(new JSONParser(), f) : new JSONParser().parse(new FileReader(f))) /* w54 G16 (-Dbots.fix.persist) */;
             for (Object k : root.keySet()) {
                 Map<Integer, Integer> m = new ConcurrentHashMap<>();
                 JSONObject cells = (JSONObject) root.get(k);

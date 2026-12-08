@@ -356,7 +356,10 @@ final class TradeTalk {
         if (now - BLESSED.getOrDefault(speaker.getUsername().toLowerCase(Locale.ROOT), 0L) < 30 * 60_000L) return "I've blessed it once already. Get a move on!";
         final core.game.node.entity.combat.graves.Grave gr = grave;
         final Location there = gr.getLocation();
-        if (bot.getLocation().getDistance(there) > 20 && !Ledger.Wallet.payTeleport(bot)) return "It's too far and I'm out of runes, sorry.";
+        String w55 = W55Safe.BLESS ? W55Safe.blessRefuse(bot, speaker, there) : null; if (w55 != null) return w55; // w55 bots.safe.blessGrave (G6): idle adventurer, Prayer 70, same plane, no Wilderness/gated grave
+        final long[] fare = {0}; // w55 G6 follow-up: the fare paid, refunded if the walk fails
+        if (W55Safe.BLESS) { if (bot.getLocation().getDistance(there) > 20 && (fare[0] = W55Safe.payFare(() -> Ledger.Wallet.coins(bot), () -> Ledger.Wallet.payTeleport(bot, "TradeTalk.blessGrave"))) < 0) return "It's too far and I'm out of runes, sorry."; }
+        else if (bot.getLocation().getDistance(there) > 20 && !Ledger.Wallet.payTeleport(bot)) return "It's too far and I'm out of runes, sorry.";
         BLESSED.put(speaker.getUsername().toLowerCase(Locale.ROOT), now);
         if (bot.getLocation().getDistance(there) > 20) { Location near = Surveyors.Surveyor.walkable(there.transform(1, 1, 0)); try { Spectacle.teleport(bot, near != null ? near : there); } catch (Throwable ignored) { } } // batch 15 item1
         else { try { ((core.game.bots.AIPlayer) bot).walkToPosSmart(there); } catch (Throwable ignored) { } }
@@ -365,11 +368,11 @@ final class TradeTalk {
             int n, walks;
             @Override public boolean pulse() {
                 try {
-                    if (!b.isActive() || !gr.isActive()) return true; // logged out, or the stone crumbled first
+                    if (!b.isActive() || !gr.isActive()) { if (W55Safe.BLESS && b.isActive()) fare[0] -= W55Safe.refundFare(b.getUsername(), speaker.getUsername(), fare[0], g -> Ledger.Wallet.give(b, g)); return true; } // logged out, or the stone crumbled first (w55 G6 follow-up: stone gone, fare refunded)
                     // batch 15 item3: it blesses only once it is standing next to the stone (it used to animate wherever it was 5 ticks on)
                     boolean there2 = b.getLocation().getZ() == there.getZ() && b.getLocation().getDistance(there) <= 2;
                     if (!there2) {
-                        if (++n > 40) { BLESSED.remove(speaker.getUsername().toLowerCase(Locale.ROOT)); BotChat.say(b, "Couldn't reach it, sorry."); System.out.println("[SmartAdv] " + b.getUsername() + " couldn't reach " + speaker.getUsername() + "'s grave at " + there + " (" + (int) b.getLocation().getDistance(there) + " tiles short)"); return true; }
+                        if (++n > 40) { if (W55Safe.BLESS) { W55Safe.blessFailed(BLESSED, speaker.getUsername().toLowerCase(Locale.ROOT)); fare[0] -= W55Safe.refundFare(b.getUsername(), speaker.getUsername(), fare[0], g -> Ledger.Wallet.give(b, g)); } else BLESSED.remove(speaker.getUsername().toLowerCase(Locale.ROOT)); BotChat.say(b, "Couldn't reach it, sorry."); System.out.println("[SmartAdv] " + b.getUsername() + " couldn't reach " + speaker.getUsername() + "'s grave at " + there + " (" + (int) b.getLocation().getDistance(there) + " tiles short)"); return true; }
                         if (!b.getWalkingQueue().isMoving() && walks++ < 6) { Location near = Surveyors.Surveyor.walkable(there.transform(1, 0, 0)); try { ((core.game.bots.AIPlayer) b).walkToPosSmart(near != null ? near : there); } catch (Throwable ignored) { } }
                         return false;
                     }

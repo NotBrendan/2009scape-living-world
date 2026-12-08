@@ -104,7 +104,7 @@ public final class MarketBrain implements StartupListener {
         }, FAST ? 15_000 : 90_000, FAST ? 60_000 : 300_000);
         if (Ledger.BOOT_FAIR && !FAST) {
             System.out.println("[Economy] boot fair on: hourly at minute " + Ledger.FAIR_MINUTE + " of each hour, held for the boot grace and until the fleet is in (clerk.bootFair)");
-            TIMER.schedule(new TimerTask() { @Override public void run() { try { int[] f = CoinWatch.fleetIn(); fairTick(System.currentTimeMillis(), f[0], f[1], MarketBrain::hourly); } catch (Throwable t) { System.out.println("[MarketBrain] hourly failed: " + t); } } }, 120_000, 30_000);
+            TIMER.schedule(new TimerTask() { @Override public void run() { try { int[] f = W57Sync.MARKET ? W57Sync.fleetIn() : CoinWatch.fleetIn(); fairTick(System.currentTimeMillis(), f[0], f[1], MarketBrain::hourly); } catch (Throwable t) { System.out.println("[MarketBrain] hourly failed: " + t); } } }, 120_000, 30_000);
         } else
         TIMER.schedule(new TimerTask() {
             @Override
@@ -118,6 +118,7 @@ public final class MarketBrain implements StartupListener {
         if (W6Slayer.anyOn()) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W6Slayer.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // W6 Slayer: one counter line an hour, only with its flag on
         if (Boolean.getBoolean("bots.slayer.duradel") && Slayer.DURADEL) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W13Duradel.line()); } catch (Throwable ignored) { } } }, FAST ? 35_000 : 125_000, FAST ? 120_000 : 3_600_000); // w13 lane B: [Slayer] duradel hourly
         if (Boolean.getBoolean("bots.slayer.chaeldar") && Slayer.CHAELDAR) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W9Chaeldar.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // w9 lane D: [Slayer] chaeldar hourly (off: Slayer not touched here)
+        if (W47Slayer.ON) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W47Hooks.line()); } catch (Throwable ignored) { } } }, FAST ? 40_000 : 130_000, FAST ? 120_000 : 3_600_000); // w47-slayer: [W47] hourly line, only with its flag on
         if (W8Lines.anyOn()) W8Lines.schedule(TIMER, FAST); // W8 wave 4 lane B: [SmithOwn] [MineGuild] [Hunter] [SlayerOnly] hourly lines, each only with its flag on
         if (W34Skills.anyOn()) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W34Skills.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // W34 gaps: one line an hour, only with a W34 flag on
         if (W5bSkills.anyOn()) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W5bSkills.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // W5 wave 2 lane B: one counter line an hour, only with a W5b flag on (own timer like [W3]; inside the else above, clerk.bootFair runs skipped it)
@@ -128,9 +129,16 @@ public final class MarketBrain implements StartupListener {
         if (W7Places.anyOn()) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W7Places.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // W7 places (wave 4): one counter line an hour, only with a W7 flag on
         if (W37Craft.ANY) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W37Craft.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // w37-craft: hourly counters, flag on only
         if (W36Silent.anyOn()) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W36Silent.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // w36-silent2
+        if (W43Thieve.ON) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W43Thieve.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // w43-thieve (-Dbots.thieve.ladder)
+        if (W42Wc.ON) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W42Wc.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // w42-wc (-Dbots.wc.ladder)
+        if (W44Fish.ON) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W44Fish.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // w44-fish (-Dbots.fish.ladder)
+        if (W45Ranged.ON) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W45Ranged.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // w45-ranged (-Dbots.ranged.ladder)
         if (W7cSkills.anyOn()) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W7cSkills.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // W7 wave 4 lane chains: one counter line an hour, only with a W7c flag on (own timer like [W3])
         if (W8Polish.anyOn()) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W8Polish.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // W8 wave 5 polish: own timer, only when a W8 flag is on
         if (W10Skills.anyOn()) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W10Skills.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // W10 lane L: one counter line an hour, only with a W10 flag on (own timer like [W8])
+        if (W190PoorCast.ON) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W190PoorCast.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // w190: [PoorCast] hour line, flag on only
+        if (W46Con.ON) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W46Con.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // w46-con (-Dbots.con.ladder)
+        if (W48Prayer.ON) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(W48Prayer.line()); } catch (Throwable ignored) { } } }, FAST ? 30_000 : 120_000, FAST ? 120_000 : 3_600_000); // w48-prayer (-Dbots.prayer.ladder)
         System.out.println("[MarketBrain] watching " + CATALOGUE.size() + " task items; board every 5 min, ledger hourly");
     }
 
@@ -176,7 +184,7 @@ public final class MarketBrain implements StartupListener {
         int v = value(id);
         if (!PriceDrift.LOADED) return v; // drift off or its file unreadable: never write a partial base file
         Integer base = PriceDrift.BASE.get(id);
-        if (base == null) { PriceDrift.BASE.put(id, v); PriceDrift.saveSoon(); return v; }
+        if (base == null) { v = PriceDrift.guardBase(id, v); PriceDrift.BASE.put(id, v); PriceDrift.saveSoon(); return v; } // w148 guard (flag off: v unchanged)
         long lo = Math.max(1, Math.round(base * PriceDrift.FLOOR)), hi = Math.max(lo, Math.round(base * PriceDrift.CEILING));
         return (int) Math.max(lo, Math.min(hi, v));
     }
@@ -537,7 +545,7 @@ public final class MarketBrain implements StartupListener {
         } // end of the MarketBrain-only section (P18)
         int trimmedItems = 0;
         long trimmedUnits = 0, trimPay = 0;
-        try { Ledger.econRoundStart(); } catch (Throwable ignored) { } // econ1: no-op with clerk.bandBudget and market.exportPay off
+        try { if (W57Sync.MARKET) Ledger.econRoundStart(W57Sync.fleetTotal()); else Ledger.econRoundStart(); } catch (Throwable ignored) { } // w57 bots.sync.market (F9): total read on the game thread; econ1: no-op with clerk.bandBudget and market.exportPay off
         for (int[] t : trimPlan) { // P18: each item takes the GE database lock (takeFromStock) and then the Ledger lock (trim) for itself only
             hourlyGap(); // ~52 items x 40 ms: the trims spread over about 2 s instead of running back to back
             int cut = takeFromStock(t[0], t[1]);
@@ -549,7 +557,7 @@ public final class MarketBrain implements StartupListener {
         if (trimmedItems > 0) System.out.println("[Economy] flood guard trimmed " + trimmedUnits + " units across " + trimmedItems + " oversupplied items");
         if (Ledger.EXPORT_PAY && trimmedItems > 0) System.out.println("[Economy] export pay: " + trimPay + " gp for trimmed units at " + Ledger.EXPORT_PCT + "% of botRef (budget " + Ledger.econTrimBudget + ")");
         // P18: same calls, same order, same lines; each is its own short Ledger-lock hold, no outer lock, with a tick-sized gap between them.
-        try { hourlyGap(); String c = Ledger.clerkRound(); if (c != null) System.out.println("[Economy] " + c); hourlyGap(); System.out.println("[Economy] ledger: " + Ledger.summary()); hourlyGap(); Ledger.save(); } catch (Throwable t) { System.out.println("[Economy] ledger failed: " + t); }
+        try { hourlyGap(); String c = Ledger.clerkRound(); if (c != null) System.out.println("[Economy] " + c); hourlyGap(); System.out.println("[Economy] ledger: " + Ledger.summary()); try { System.out.println("[Economy] " + Ledger.worldSinkLine()); } catch (Throwable t) { System.out.println("[Economy] world stock sink failed: " + t); } /* w74 */ W85Drops.logHour(); /* w85 counters, log only */ hourlyGap(); Ledger.save(); } catch (Throwable t) { System.out.println("[Economy] ledger failed: " + t); }
         List<Entry> top = new ArrayList<>();
         int unfillable = 0;
         // P18: no lock held here. topBounties/stockOf read the volatile maps refresh() swaps whole; capable() only reads live bots.

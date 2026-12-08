@@ -55,7 +55,7 @@ public final class Watchdog implements StartupListener {
         GameWorld.getPulser().submit(new Pulse(50) {
             @Override public boolean pulse() { long t0 = System.nanoTime(); try { tick(); } catch (Throwable t) { System.out.println("[Watchdog] " + t); fexc("Watchdog.tick", null, t); } fpulse("Watchdog.tick", null, System.nanoTime() - t0); return false; } // batch 19a B3 // batch 19c B3: its cost
         });
-        if (FAIL_ON) GameWorld.getPulser().submit(new Pulse(1) { // batch 19c B3 (design 8.2) tick-overrun: [Fable] its own 1-tick pulse (the 19a sampler is in A's Failures and runs every 2 ticks); one int read a tick
+        if (FAIL_ON) GameWorld.getPulser().submit(new Pulse(1) { // batch 19c B3 (design 8.2) tick-overrun: its own 1-tick pulse (the 19a sampler is in A's Failures and runs every 2 ticks); one int read a tick
             @Override public boolean pulse() { try { tickSample(); } catch (Throwable ignored) { } return false; }
         });
         if (Boolean.getBoolean("watchdog.test")) GameWorld.getPulser().submit(new Pulse(200) { // trials only: put a bot in the unicorn pen
@@ -227,7 +227,7 @@ public final class Watchdog implements StartupListener {
             // (a fishing spot waiting to come back) was "rescued" after 5 minutes and added another count: the cell fed itself
             // (313 of 595 rescues were at the 5-minute limit). Only the hard-coded enclosures skip them now.
             boolean caged = enclosure(at);
-            if (!caged && normalPlace(p, at)) { s.since = now; continue; }
+            if (!caged && (W55Safe.BANK_STALL ? W55Safe.normalPlace(p, at) : normalPlace(p, at))) { s.since = now; continue; } // w55 bots.safe.bankStall (G7c)
             if (!caged && !trying(p)) { idle(p, at, (now - s.since) / 60_000, inTrap); s.since = now; continue; } // standing about at a spot with nothing to do: not stuck // batch 18 item1: inTrap for the reason
             rescue(p, at, (now - s.since) / 60_000, s.anchor, inTrap, caged); // batch 18 item1: the anchor and why, for the scenario record
             s.anchor = null; SEEN.remove(k);
@@ -249,7 +249,7 @@ public final class Watchdog implements StartupListener {
 
     /** batch 19c B3 deal-deadlock: a bot skipped as "busy trading" with the same session (or a claimed offer) for more than 10 ticks (5 min). One record per object. */
     static void deadlockCheck(Player p, String k, Object with, long now) {
-        if (with instanceof Deals.Offer) { Deals.Offer o = (Deals.Offer) with; if (o.buyer == null || o.holdUntil > now) with = null; } // [Fable] an unclaimed offer or one held for a human by design is waiting, not locked
+        if (with instanceof Deals.Offer) { Deals.Offer o = (Deals.Offer) with; if (o.buyer == null || o.holdUntil > now) with = null; } // an unclaimed offer or one held for a human by design is waiting, not locked
         if (with == null) { BUSY.remove(k); return; }
         Object[] b = BUSY.get(k);
         if (b == null || b[0] != with) { BUSY.put(k, new Object[]{with, 1, false}); return; }
@@ -333,8 +333,8 @@ public final class Watchdog implements StartupListener {
         if (ms <= 600) return;
         long now = System.currentTimeMillis();
         OVER_T[overHead] = now; OVER_MS[overHead] = ms; overHead = (overHead + 1) % 5;
-        overN = 0; overMax = 0; for (int i = 0; i < 5; i++) if (OVER_T[i] > 0 && now - OVER_T[i] <= 60_000L) { overN++; overMax = Math.max(overMax, OVER_MS[i]); } // [Fable] a rolling 60 s, not the calendar minute (5 overruns split 3+2 over a minute boundary were missed)
-        if (now - BOOT < 120_000L || now - overLastRec < 600_000L) return; // [Fable] boot ticks are slow by nature (as pulseCost's 120 s)
+        overN = 0; overMax = 0; for (int i = 0; i < 5; i++) if (OVER_T[i] > 0 && now - OVER_T[i] <= 60_000L) { overN++; overMax = Math.max(overMax, OVER_MS[i]); } // a rolling 60 s, not the calendar minute (5 overruns split 3+2 over a minute boundary were missed)
+        if (now - BOOT < 120_000L || now - overLastRec < 600_000L) return; // boot ticks are slow by nature (as pulseCost's 120 s)
         if (overN < 5 && ms <= 2_000) return;
         overLastRec = now;
         int bots = 0, humans = 0; for (Player p : Repository.getPlayers()) { if (p == null || !p.isActive()) continue; if (p.isArtificial()) bots++; else humans++; }
@@ -371,6 +371,7 @@ public final class Watchdog implements StartupListener {
         System.out.println(line); flog(p, line); // batch 19a design 3.2: the same line into the bot's log ring
         scenario(p, "idle_giveup", g.walker, g.from != null ? g.from : at, g.to, at, why, g); // batch 18 item1 // batch 19a B2: + the failure record (fid into the scenario)
         Daily.note("idle", why); // batch 18 item1: the daily report's idle reasons
+        if (W50Look.SPOT_COOLDOWN) W50Look.spotGaveUp(p.getUsername(), at, g.to, System.currentTimeMillis()); // w50 (-Dbots.watchdog.spotCooldown): not this spot again for 30 min
         final Player bot = p;
         GameWorld.getPulser().submit(new Pulse(1) {
             @Override public boolean pulse() {
@@ -388,6 +389,8 @@ public final class Watchdog implements StartupListener {
     /** batch 21 A: from Failures.loopCheck (game thread): a bot going round in circles on a trip is rescued like a stuck one. */
     static void loopFound(Player p, Location at, int visits, int span) {
         if (p == null || at == null || !p.isActive() || !ours(p)) return;
+        if (W55Safe.RESCUE_TRIP && W55Safe.loopBusy(p)) return; // w55 bots.safe.rescueTrip (G10): tick()'s busy exclusions
+        if (W127DeadSpot.TRAPS_ON && W127DeadSpot.walkOut(p, at)) return; // w127 (-Dbots.nav.rescueTraps): a known loop tile, walked out once before the rescue
         loops++;
         rescue(p, at, 5, null, false, false, "loop: tile " + at.getX() + "," + at.getY() + " entered " + visits + " times in 5 min, loop " + span + " tiles wide");
     }
@@ -418,7 +421,7 @@ public final class Watchdog implements StartupListener {
         Location land = null; long fare = 0;
         try { // batch 26 fix 1: a mid-trip rescue finishes the trip with the paid teleport the Runner's own stall rule would take (AfkTasks walk(), payTeleport); free only to the bank
             if (TRIP_ON && (NavWalker.ON || !TRIP_NAV_ONLY) && tr != null && !tr.halted && tr.dest != null && p.isArtificial() && !trap(tr.dest)
-                    && (tr.state == AfkTasks.State.TO_SPOT || tr.state == AfkTasks.State.TO_BANK || tr.state == AfkTasks.State.TO_FURNACE)) {
+                    && (tr.state == AfkTasks.State.TO_SPOT || tr.state == AfkTasks.State.TO_BANK || tr.state == AfkTasks.State.TO_FURNACE) && (!W55Safe.RESCUE_TRIP || W55Safe.tripOk(p, tr))) { // w55 bots.safe.rescueTrip (G10)
                 long c0 = Ledger.Wallet.coins(p);
                 if (Ledger.Wallet.payTeleport(p, "rescue-trip")) { land = landing(tr.dest); fare = c0 - Ledger.Wallet.coins(p); }
             }
@@ -721,7 +724,7 @@ public final class Watchdog implements StartupListener {
         // Counters (Builder A's Failures calls these, any thread; a map merge each): note("fail", reason) for every failure, written or not;
         // note("failcap", src) for each record dropped by a cap; note("bug", bugId) for each record grouped into a bug;
         // note("exc", where + "\t" + exception simple class + "\t" + first frame) for each exception. Bug metadata (place, rsub, example,
-        // status, first) is read from bugs.json here on the StuckReport thread ([Fable] B6: the design 14 contract has no in-memory accessor).
+        // status, first) is read from bugs.json here on the StuckReport thread (B6: the design 14 contract has no in-memory accessor).
         static final String[] REASONS = {"death", "combat-interrupt", "timeout", "outside-grid", "rule-gate", "door-closed", "npc-blocking", "no-route", "handoff", "wrong-side-hop", "oscillation", "loop", "trap-cell", "blocked-object", "engine-pathfinder-giveup", "unknown"};
 
         static int[] sum(Map<String, int[]> m) { int[] s = new int[2]; for (int[] v : m.values()) { s[0] += v[0]; s[1] += v[1]; } return s; }
@@ -754,7 +757,7 @@ public final class Watchdog implements StartupListener {
         static final String[] BY_LENGTH; static { java.util.List<String> l = new java.util.ArrayList<>(); for (String[] c : DOMAIN_CODES) l.addAll(java.util.Arrays.asList(c)); l.sort((a, b) -> b.length() - a.length()); BY_LENGTH = l.toArray(new String[0]); }
         /** batch 19c B5: a code's domain ("exception" is health's; unknown: "?"). */
         static String domainOf(String code) { if (code == null) return "?"; if ("exception".equals(code)) return "health"; for (int i = 0; i < DOMAIN_CODES.length; i++) for (String c : DOMAIN_CODES[i]) if (c.equals(code)) return DOMAINS[i]; return "?"; }
-        // batch 19c B5: a "failcap" note is the record's src; its domain by the design's src names ([Fable] quest_fail and logout are shared: path and lifecycle take them). A "domain|src" key (if A notes one) is read directly.
+        // batch 19c B5: a "failcap" note is the record's src; its domain by the design's src names (quest_fail and logout are shared: path and lifecycle take them). A "domain|src" key (if A notes one) is read directly.
         static final String[][] SRC_DOMAIN = {{"path", "rescue", "idle_giveup", "never_reached", "failed_trip", "quest_fail", "replay_fail", "replay_timeout", "replay_skip"},
                 {"economy", "trip_end", "profile_save", "shop", "bank", "toll", "fee", "deal", "trade", "botswap", "stock", "ge", "price", "wallet", "watchdog"},
                 {"quest", "quest_stall", "quest_resume", "quest_reward", "quest_rate"}, {"combat", "death", "death_rate", "grave"}, {"skilling", "job_end", "no_gain"},
@@ -764,7 +767,7 @@ public final class Watchdog implements StartupListener {
             for (Map.Entry<String, int[]> e : cap.entrySet()) {
                 String k = e.getKey(), dom = null; int bar = k.indexOf('|');
                 if (bar > 0) dom = k.substring(0, bar); else for (String[] s : SRC_DOMAIN) { for (int i = 1; i < s.length && dom == null; i++) if (s[i].equals(k)) dom = s[0]; if (dom != null) break; }
-                int[] v = out.computeIfAbsent(dom == null ? "path" : dom, x -> new int[2]); v[0] += e.getValue()[0]; v[1] += e.getValue()[1]; // [Fable] an unknown src counts as path (19a's only emitter)
+                int[] v = out.computeIfAbsent(dom == null ? "path" : dom, x -> new int[2]); v[0] += e.getValue()[0]; v[1] += e.getValue()[1]; // an unknown src counts as path (19a's only emitter)
             }
             return out;
         }
@@ -962,7 +965,7 @@ public final class Watchdog implements StartupListener {
         loaded = true;
         try {
             File f = file(); if (!f.exists()) return;
-            JSONObject d = (JSONObject) new JSONParser().parse(new FileReader(f));
+            JSONObject d = (JSONObject) (W54Fix.PERSIST ? W54Fix.parseJson(new JSONParser(), f) : new JSONParser().parse(new FileReader(f))) /* w54 G16 (-Dbots.fix.persist) */;
             for (Object c : d.keySet()) TRAPS.put(Integer.parseInt(String.valueOf(c)), ((Number) d.get(c)).intValue());
         } catch (Throwable t) { System.out.println("[Watchdog] could not read traps: " + t); }
     }

@@ -72,7 +72,7 @@ public final class TestW8Wave4b {
         check("H5 engine ids: bird snare 10006, box trap 10008, crimson swift 5073, carnivorous chinchompa 5080 at 63 (javap Traps 11-19)",
                 Hunter.SNARE == 10006 && Hunter.BOX == 10008 && Hunter.SWIFT == 5073 && Hunter.RED_CHIN == 5080 && Hunter.CHIN_LEVEL == 63);
         check("H6 wiring: Brain tick, trip end and errandNoStar behind Hunter.ON; farm lines unchanged",
-                all(sa, "if (Hunter.ON && Hunter.tick(this, now)) return;", "if (Hunter.ON && Hunter.plan(this, now)) return;", "boolean errandNoStar() { return Hunter.ON && Hunter.on(this) || shopAt != null",
+                all(sa, "if (Hunter.ON && Hunter.tick(this, now)) return;", "if (Hunter.ON && Hunter.plan(this, now)) return;", "boolean errandNoStar() { return Hunter.ON && Hunter.on(this) ||", "|| W17a.ON && W17a.on(this) || shopAt != null || mill != 0",
                         "if (Farming.ON && farm != 0) { farmTick(now); return; }", "if (Farming.ON && planFarmRun(now)) return;")
                 && Hunter.line().startsWith("[Hunter] on=") && W8Lines.anyOn() == (SmithOwn.ON || MineGuild.ON || Hunter.ON || SlayerOnly.ONLY1));
         String hs = read(dir, "Hunter.java");

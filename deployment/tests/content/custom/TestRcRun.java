@@ -96,12 +96,12 @@ public final class TestRcRun {
                         "System.out.println(\"[Artisans] \" + bot.getUsername() + \" put \" + plan.r.amount * plan.times + \" x \" + plan.r.name + \" on the GE\");",
                         "if (a.bot == null || a.plan == null || (a.step != Step.WALK && a.step != Step.WORK)) continue;"));
         check("W RcRun draws no Artisans.RNG / RNG at all (sims seeded: flag on keeps the artisans' draw order)", !rc.contains("RNG."));
-        check("W Gates: altar room gates only under RcRun.ON, rule rcRuins", all(ga, "if (RcRun.ON) for (RcRun.Route r : RcRun.ROUTES)", "static Rule rcRuins(int talisman, int tiara, String name)"));
+        check("W Gates: altar room gates only under RcRun.ON, rule rcRuins", all(ga, "if (Boolean.getBoolean(\"artisans.altarLoop\") && RcRun.ON) for (RcRun.Route r : RcRun.ROUTES)", "static Rule rcRuins(int talisman, int tiara, String name)"));
         check("W MarketBrain: [RC] hourly line on its own timer only under RcRun.ON", all(mb, "if (RcRun.ON) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(RcRun.line()); }"));
         check("W log lines: crafted, stall/fallback, parked, hourly", all(rc, "\"[RC] crafted \" + n + \" at \" + r.name + \" altar", "; fallback to the workshop\"", "altar parked for ", "[RC] hourly on=[altarLoop]")
                 && RcRun.line().startsWith("[RC] hourly on=[altarLoop] altars="));
 
-        // t62 review fix 2 (results/t62-audit.md item 5): the walk back gives up
+        // t62 review fix 2 (the test notes item 5): the walk back gives up
         boolean ba = RcRun.backAction(5_000, 0) == RcRun.BACK_WAIT && RcRun.backAction(10_001, 0) == RcRun.BACK_RETRY_PORTAL
                 && RcRun.backAction(10_001, RcRun.BACK_TRIES - 1) == RcRun.BACK_RETRY_PORTAL && RcRun.backAction(10_001, RcRun.BACK_TRIES) == RcRun.BACK_GIVE_UP
                 && RcRun.backAction(9_000, RcRun.BACK_TRIES) == RcRun.BACK_WAIT;

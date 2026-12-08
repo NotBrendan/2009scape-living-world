@@ -36,7 +36,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 /**
  * batch 18 item2-3 (2026-10-25): scenarios, the walks that went wrong on live, and the rescue replayers that walk them again.
  *
- * FORMAT (the spare-PC runner reads the same two files; one JSON object per line, appended, never rewritten):
+ * FORMAT (the test PC runner reads the same two files; one JSON object per line, appended, never rewritten):
  *   data/survey/scenarios.jsonl
  *     {"v":1,"t":<ms>,"id":"<source|walker|fromCell|toCell>","source":"rescue|never_reached|failed_trip|idle_giveup|quest_fail|no_route|redirect|seed|prove",
  *      "walker":"afk|shop|quest|grave|trader|crew|party|other","activity":"<the bot's activity line>","from":[x,y,z],"to":[x,y,z],
@@ -464,6 +464,7 @@ public final class Scenarios implements StartupListener {
             try { NavWalker.forget(bot); RouteMap.PLANS.remove(k); RouteMap.USING.remove(k); } catch (Throwable ignored) { }
             loan = 0; spent = 0; paying = false;
             if (PAY) { long want = Preflight.fare() * 2 + 50, have = Ledger.Wallet.coins(bot); if (have < want && Ledger.Wallet.give(bot, want - have)) loan = want - have; paying = loan > 0 || have >= want; } // batch 21 D: lent, taken back in end(); review fix 5: first, so every pre-flight (payTick) and plan sees the coins
+            if (W52Coin.REPLAY_VIRTUAL && PAY) W52Coin.virtualOn(bot); // w52 (-Dbots.coin.replayVirtual): its teleport fares are sunk, not bought from bot stock
             coins0 = Ledger.Wallet.coins(bot); items0 = items(); lp0 = bot.getSkills().getLifepoints();
             ticks = 0; bestTick = 0; best = Double.MAX_VALUE; labels.clear(); blocks.clear(); label = ""; plannerNote = "";
             sinceProgress = 0; retries = 0; shortcutSince = 0; shopStalls = 0; shopBest = Double.MAX_VALUE; shopLast = null; viaLast = null; viaTurns = 0;
@@ -695,6 +696,7 @@ public final class Scenarios implements StartupListener {
 
         void end(String result, Location failAt, String why) {
             try { repay(); } catch (Throwable ignored) { } // batch 21 D
+            if (W52Coin.REPLAY_VIRTUAL) W52Coin.virtualOff(bot); // w52
             Sc s = sc;
             if (s != null && EconReplayer.SHOP_REACH.equals(s.source)) EconReplayer.shopReachEnd(this, result, why); // batch 19c B4: the stock read and the bug's replay
             if (s != null) {

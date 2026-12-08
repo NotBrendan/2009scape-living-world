@@ -45,6 +45,7 @@ final class W6Fight {
         try {
             Skills sk = p.getSkills();
             int lvl = sk.getStaticLevel(Skills.PRAYER);
+            if (W48Prayer.ON && lvl < W6Combat.STAT_MIN) { W48Hooks.lowPray(r, lvl); return; } // w48-prayer (-Dbots.prayer.ladder): the first boost prayers at Prayer 4-12 (flag off: the line below as before)
             if (lvl < W6Combat.STAT_MIN) return;
             St s = st(r);
             double pts = sk.getPrayerPoints();
@@ -74,6 +75,7 @@ final class W6Fight {
         try {
             Prayer pr = r.p.getPrayer();
             for (String n : W6Combat.ALL_STAT) { PrayerType t = type(n); if (t != null && pr.get(t)) pr.toggle(t); }
+            if (W48Prayer.ON) W48Hooks.lowOff(r.p); // w48-prayer (-Dbots.prayer.ladder): the low boost prayers go off with them
             double pts = r.p.getSkills().getPrayerPoints();
             if (s.on && s.lastPts > pts) { s.used += s.lastPts - pts; W6Combat.addUsed(s.lastPts - pts); }
             s.lastPts = pts;

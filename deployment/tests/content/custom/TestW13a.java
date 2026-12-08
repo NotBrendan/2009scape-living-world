@@ -41,7 +41,7 @@ public final class TestW13a {
         check("C none under 20 or without inputs", W13aSkills.twoStepProduct(19, 5, 5) == -1 && W13aSkills.twoStepProduct(50, 0, 5) == -1 && W13aSkills.twoStepProduct(50, 5, 0) == -1);
 
         // W: wiring guarded, no RNG / shop / coins in W13a
-        check("W trees2 hook behind its flag in a try", af.contains("if (W13aSkills.TREES2) try { W13aHooks.trees2(SPOTS); }"));
+        check("W trees2 hook behind its flag in a try", af.contains("if (Boolean.getBoolean(\"bots.wc.trees2\") && W13aSkills.TREES2) try { W13aHooks.trees2(SPOTS); }"));
         check("W spin wheel behind its flag in a try", af.contains("if (W13aSkills.SPIN) try { c.add(W13aHooks.wheel()); }"));
         check("W trees2 hook right after the MAGIC row", af.indexOf("SPOTS.put(Task.MAGIC") < af.indexOf("W13aHooks.trees2") && af.indexOf("W13aHooks.trees2") < af.indexOf("SPOTS.put(Task.BEST_TREE"));
         check("W no RNG, shop or coins in W13aSkills", !sk.contains("RandomFunction") && !sk.contains("Random(") && !sk.contains("addItem") && !sk.contains("995"));

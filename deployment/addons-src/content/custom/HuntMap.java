@@ -31,6 +31,7 @@ public final class HuntMap {
         int spawnsAtSpot;
         int[] products;         // tradeable drop ids
         double[] chance;        // chance per kill, capped at 1
+        int realLevel;          // w69 (-Dbots.hunt.reachGate): the level it really fights at (a form never placed in the world), 0 = not rated (flag off)
         String tag;             // slayer8: null, or the place name of an extra spot of the same family (its own label, crowd count and blacklist)
     }
     /** The job label of a hunt ("Hill Giants"); an extra spot (slayer8) carries its place: "Grizzly bears (Ardougne east)". */
@@ -47,12 +48,20 @@ public final class HuntMap {
         CURATED.put("Lesser demon", Location.create(2840, 9565, 0));  // Karamja volcano
         CURATED.put("Fire giant", Location.create(2570, 9890, 0));    // Waterfall dungeon
         CURATED.put("Hill Giant", Location.create(3115, 9850, 0));    // Edgeville dungeon
-        if (W6Herbs.SUPPLY) CURATED.put(W6Herbs.DRUID_NAME, Location.create(W6Herbs.DRUID[0], W6Herbs.DRUID[1], 0)); // W6 (-Dartisans.herbSupply): Taverley dungeon; the 4 surface druids are in the locked tower
+        if (Boolean.getBoolean("artisans.herbSupply") && W6Herbs.SUPPLY) CURATED.put(W6Herbs.DRUID_NAME, Location.create(W6Herbs.DRUID[0], W6Herbs.DRUID[1], 0)); // W6 (-Dartisans.herbSupply): Taverley dungeon; the 4 surface druids are in the locked tower
+        if (W85Drops.ON) CURATED.putAll(W85Drops.spots()); // w85 (-Dbots.hunt.d3Batch1): D3 batch 1 fight spots (Baby blue dragons, Taverley dungeon)
     }
     /** Drops that come from quests, random events or are otherwise not a real supply. */
     static final Set<Integer> DENY = new HashSet<>();
     static {
         for (int id : new int[]{995, 12158, 12159, 12160, 12163, 0, 1, 2}) DENY.add(id); // coins, charms, placeholder ids
+        if (W85Drops.ON) for (int id : W85Drops.EXCLUDE) DENY.add(id); // w85 (-Dbots.hunt.d3Batch1): the 8 D3 items >= 100k are never a hunt product
+    }
+    /** A3 (-Dbots.hunt.prodInject=true, default off): always-drop items absent from drop_tables.json that the economy needs; injected at chance 1.0 after the table is read. NPC family name -> extra product ids. */
+    static final boolean PROD_INJECT_ON = Boolean.getBoolean("bots.hunt.prodInject");
+    static final Map<String, int[]> PROD_INJECT = new HashMap<>();
+    static {
+        PROD_INJECT.put("Blue dragon", new int[]{243}); // blue dragon scale: always-drop in RS2 but missing from drop_tables.json
     }
     /** P93 (-Dnav.p93Fix=true, default off): hunts whose densest spawn cluster sits in a walled pocket the planner cannot walk into
      *  or out of (offline p38-navport BFS, seed nav-p0.bin 11-16) are not built. Zogre 2468,3046 (Jiggig burial ground): a 246-tile
@@ -95,29 +104,32 @@ public final class HuntMap {
         if (cfg == null) { System.out.println("[HuntMap] no config path"); return; }
         try {
             JSONParser parser = new JSONParser();
-            JSONArray spawnsJson = (JSONArray) parser.parse(new FileReader(new File(cfg, "npc_spawns.json")));
+            JSONArray spawnsJson = (JSONArray) (W54Fix.PERSIST ? W54Fix.parseJson(parser, new File(cfg, "npc_spawns.json")) : parser.parse(new FileReader(new File(cfg, "npc_spawns.json")))) /* w54 G16 */;
             Map<Integer, List<Location>> spawns = new HashMap<>();
+            Set<Integer> w69Placed = new HashSet<>(); // w69: every id the spawn file places anywhere (filled with the flag on only)
             for (Object o : spawnsJson) {
                 JSONObject j = (JSONObject) o;
                 int id = Integer.parseInt(String.valueOf(j.get("npc_id")).trim());
                 List<Location> list = new ArrayList<>();
+                if (W69Gate.REACH) w69Placed.add(id);
                 parseFirst(String.valueOf(j.get("loc_data")), list);
                 if (!list.isEmpty()) spawns.put(id, list);
             }
-            JSONArray tables = (JSONArray) parser.parse(new FileReader(new File(cfg, "drop_tables.json")));
+            JSONArray tables = (JSONArray) (W54Fix.PERSIST ? W54Fix.parseJson(parser, new File(cfg, "drop_tables.json")) : parser.parse(new FileReader(new File(cfg, "drop_tables.json")))) /* w54 G16 */;
             for (Object o : tables) {
                 JSONObject t = (JSONObject) o;
                 String ids = String.valueOf(t.get("ids"));
                 if (ids.isEmpty()) continue;
                 List<Integer> family = new ArrayList<>();
                 for (String s : ids.split(",")) { try { family.add(Integer.parseInt(s.trim())); } catch (Exception ignored) { } }
+                if (W54Fix.HUNT_EMPTY && family.isEmpty()) { W54Fix.huntEmpty(ids); continue; } // w54 G20d (-Dbots.fix.huntEmpty): no ids, no hunt (was: family.get(0) threw and ended the whole build)
                 // Spawn locations of the whole family, and the densest cluster.
                 List<Location> all = new ArrayList<>();
                 List<Integer> allIds = new ArrayList<>(); // combat review 10-23 #4: which family member spawns at each of those
                 for (int id : family) { List<Location> l = spawns.get(id); if (l != null) for (Location x : l) if (!Watchdog.trap(x)) { all.add(x); allIds.add(id); } } // no zoo cages or remembered traps
                 NPCDefinition d0 = NPCDefinition.forId(family.get(0));
                 Location curated = d0 != null && d0.getName() != null ? CURATED.get(d0.getName()) : null;
-                W6Slayer.Spot w6 = W6Slayer.ON && d0 != null ? W6Slayer.spotFor(true, d0.getName(), curated != null, all.size(), W6Slayer.keyWalkOk()) : null; // W6 (-Dbots.slayer.vannakaHunts): a Vannaka task's hunt
+                W6Slayer.Spot w6 = Boolean.getBoolean("bots.slayer.vannakaHunts") && W6Slayer.ON && d0 != null ? W6Slayer.spotFor(true, d0.getName(), curated != null, all.size(), W6Slayer.keyWalkOk()) : null; // W6 (-Dbots.slayer.vannakaHunts): a Vannaka task's hunt
                 if (w6 != null && w6.at != null) curated = w6.at;
                 if (all.size() < 3 && curated == null) continue;
                 int hill7 = 0; // slayer7 (-Dbots.slayer.fix7): Hill Giants hunt at the surface spawns north of the Observatory, not behind the brass key door
@@ -153,6 +165,9 @@ public final class HuntMap {
                         prods.add(new int[]{id}); chances.add(Math.min(1.0, ch));
                     }
                 }
+                int[] injected = PROD_INJECT_ON && d0 != null && d0.getName() != null ? PROD_INJECT.get(d0.getName()) : null;
+                if (injected != null) for (int inj : injected) if (!DENY.contains(inj) && tradeable(inj)) { prods.add(new int[]{inj}); chances.add(1.0); }
+                if (W85Drops.ON && d0 != null && W85Drops.d3Name(d0.getName())) W85Drops.keepBatch(prods, chances); // w85 (-Dbots.hunt.d3Batch1): a D3 family lists only batch ids
                 if (prods.isEmpty()) continue;
                 if (d0 == null || d0.getName() == null || !d0.hasAction("attack") && w6 == null) continue; // W6: the Vampire family's first id (1023) has no Attack; the spot's members do
                 Hunt h = new Hunt();
@@ -169,6 +184,12 @@ public final class HuntMap {
                 else names.clear();
                 if (names.isEmpty()) for (int id : family) { NPCDefinition d = NPCDefinition.forId(id); if (d != null && d.getName() != null) names.add(d.getName()); }
                 h.names = names.toArray(new String[0]);
+                if (W69Gate.REACH) { // w69 (-Dbots.hunt.reachGate): the real danger is the strongest attackable family form the spawn file never places (a Canifis citizen fights as a Werewolf), or the form table's
+                    String[] un = new String[1]; // w71 D2: the rule itself is W69Gate.unspawnedForm (pure, run by TestW69Gate)
+                    int ul = !W69Gate.FAMILY ? 0 : W69Gate.unspawnedForm(family, w69Placed, names, id -> { NPCDefinition d = NPCDefinition.forId(id); return d != null && d.getName() != null && d.hasAction("attack") ? d.getName() : null; }, id -> NPCDefinition.forId(id).getCombatLevel(), un);
+                    h.realLevel = W69Gate.realLevel(h.names, h.npcLevel, ul);
+                    if (h.realLevel > h.npcLevel) W69Gate.raised(h.name, h.npcLevel, h.realLevel, h.realLevel == ul ? un[0] : null, best, W69Gate.tableLevel(h.names) >= h.realLevel);
+                }
                 if (P93_FIX && (p93Pocket(h.name, best) || p93Pocket(d0.getName(), best))) { p93Dropped++; System.out.println("[P93] hunt " + h.name + " at " + best + " dropped: walled pocket, no walking route"); continue; }
                 if (W6Slayer.ICE_FIX && (W6Slayer.icePocket(h.name, best) || W6Slayer.icePocket(d0.getName(), best))) { W6Slayer.iceDropped.incrementAndGet(); System.out.println("[W6] hunt " + h.name + " at " + best + " dropped: White Wolf Mountain walled pocket (274 tiles), no walking route"); continue; } // W6 (-Dbots.slayer.iceGiantFix)
                 h.spot = best; h.spawnsAtSpot = bestCount;
@@ -182,13 +203,14 @@ public final class HuntMap {
                     for (int k = 0; k < all.size(); k++) if (all.get(k).getDistance(a.at) <= 15) { n8++; if (!atSpot.contains(allIds.get(k))) same = false; }
                     if (!Slayer.altOk8(true, n8, same, a.at.getDistance(best))) { System.out.println("[HuntMap] slayer8: no extra " + h.name + " spot at " + a.at + " (" + a.tag + "): spawns " + n8 + ", same monsters " + same + ", from the main spot " + (int) a.at.getDistance(best)); continue; }
                     Hunt x = new Hunt();
-                    x.name = h.name; x.npcLevel = h.npcLevel; x.names = h.names; x.products = h.products; x.chance = h.chance;
+                    x.name = h.name; x.npcLevel = h.npcLevel; x.realLevel = h.realLevel; x.names = h.names; x.products = h.products; x.chance = h.chance;
                     x.spot = a.at; x.spawnsAtSpot = n8; x.tag = a.tag;
                     HUNTS.add(x);
                     System.out.println("[HuntMap] slayer8: extra spot " + label(x) + " at " + a.at + " (" + n8 + " spawns)");
                 }
             }
             System.out.println("[HuntMap] " + HUNTS.size() + " monster families with surface spawns and tradeable drops");
+            if (W69Gate.REACH) System.out.println(W69Gate.ratedLine(HUNTS.size())); // w71 D2: one line a farm log proves the family rule with
         } catch (Throwable t) {
             System.out.println("[HuntMap] build failed: " + t);
         }

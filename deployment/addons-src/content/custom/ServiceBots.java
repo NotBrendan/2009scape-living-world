@@ -73,11 +73,18 @@ final class ServiceBots {
             } catch (Throwable t) { System.out.println("[ServiceBots] could not restore " + role + ": " + t); }
         }
         LIVE.put(role, bot);
+        if (W50Look.STABLE) W50Look.applyLook(bot); // w50 (-Dbots.stableLook)
         return bot;
     }
 
-    @SuppressWarnings("unchecked")
     static synchronized void saveAll() {
+        JSONObject d = buildSave(); // w57: the build half and the write half, run back to back as before
+        if (d == null) return;
+        writeSave(d);
+    }
+    /** w57 BUILD half of saveAll: reads the live bots into a fresh JSON tree (no I/O). Null = nothing to save. */
+    @SuppressWarnings("unchecked")
+    static synchronized JSONObject buildSave() {
         JSONObject d = new JSONObject();
         for (Map.Entry<String, JSONObject> e : SAVED.entrySet()) d.put(e.getKey(), e.getValue()); // not spawned yet this boot
         for (Map.Entry<String, Player> e : LIVE.entrySet()) {
@@ -92,7 +99,11 @@ final class ServiceBots {
             d.put(e.getKey(), j);
         }
         for (Map.Entry<String, Object> e : BAD.entrySet()) d.put(d.containsKey(e.getKey()) && !e.getKey().endsWith("#bad") ? e.getKey() + "#bad" : e.getKey(), e.getValue()); // audit 10-23 O-1: kept as it was
-        if (d.isEmpty()) return;
+        if (d.isEmpty()) return null;
+        return d;
+    }
+    /** w57 WRITE half of saveAll: serialises a built tree and writes it atomically. Touches no live container (any thread). */
+    static void writeSave(JSONObject d) {
         try { Ledger.writeAtomic(file(), d.toJSONString()); } catch (Throwable t) { System.out.println("[ServiceBots] could not save: " + t); }
     }
 }

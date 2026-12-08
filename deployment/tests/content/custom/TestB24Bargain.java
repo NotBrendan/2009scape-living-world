@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Trial only (-Dtest.b24bargain=true -Dbargain.on=true -Dtraders.fast=true): batch 24 step 5 on the spare PC. Haggles with a
+ * Trial only (-Dtest.b24bargain=true -Dbargain.on=true -Dtraders.fast=true): batch 24 step 5 on the test PC. Haggles with a
  * real travelling trader through its own chat listener ({@code Trader.haggler}) with the engine ON: a lowball (REFUSE), an 80%
  * bid (COUNTER to the floor), "deal", then a trade settled the way the trade window settles it (the trader's TRADING phase sees
  * its coins rise by the price). Then a second stranger lowballs twice (REFUSE, WALK). Reads data/botchat-deals.log for the SALE

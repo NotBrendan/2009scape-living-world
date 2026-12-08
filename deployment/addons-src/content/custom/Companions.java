@@ -275,6 +275,7 @@ public final class Companions implements StartupListener {
         if (j == null) { // "100 lobsters" means cooked ones: fish the raw and cook the haul (review 10-22)
             for (Artisans.Recipe r : Artisans.RECIPES) {
                 if (r.product != itemId || r.inIds == null || r.inIds.length != 1 || r.trade == null || !r.trade.toUpperCase(Locale.ROOT).contains("COOK")) continue;
+                if (Artisans.A4S && W86Sinew.errandSkips(r)) continue; // w86: no errand path makes sinew (the cook leg is the fish haul's), so the row never backs one
                 SmartAdventurers.Job jr = br.jobFor(r.inIds[0]);
                 if (jr != null) { j = jr; cook = true; break; }
             }
@@ -331,6 +332,7 @@ public final class Companions implements StartupListener {
         boolean phoenix = inGang(human, "/save:phoenix-gang"), blackArm = inGang(human, "/save:black-arm-gang");
         boolean heroes = text.contains("hero") || text.contains("candlestick") || text.contains("key");
         boolean asksPhoenix = text.contains("phoenix"), asksBlack = text.contains("black arm") || text.contains("blackarm");
+        if (W55Safe.PARTNER && heroes && !phoenix && !blackArm) return W55Safe.partnerRefused(bot, human); // w55 bots.safe.partner (G12b)
         if (!phoenix && !blackArm) { if (asksPhoenix) blackArm = true; else if (asksBlack) phoenix = true; else return BotChat.pick("Which gang are you in, Phoenix or Black Arm?", "Phoenix or Black Arm? Say which and I'll see."); }
         int give;
         if (heroes) give = blackArm ? 1588 : 1577; // batch 15 item6: Black Arm gets Grip's key ring (HeroesQuestListener: door 2621, then the chest), Phoenix the candlestick for Katrine
@@ -437,6 +439,7 @@ public final class Companions implements StartupListener {
     /** ::ask <question>: a clan bot answers wherever you are (in the clan chat if you're in it, else as a chat line). */
     static void ask(Player player, String[] args) {
         if (args == null || args.length < 2) { player.sendMessage("Ask the bots something: ::ask where is the nearest furnace"); return; }
+        if (W55Safe.ASK_RATE && W55Safe.askThrottled(player.getUsername(), System.currentTimeMillis())) { player.sendMessage("<col=0b5e1f>Give the bots a moment to answer."); return; } // w55 bots.safe.askRate (G12a)
         StringBuilder q = new StringBuilder(); for (int i = 1; i < args.length; i++) { if (q.length() > 0) q.append(' '); q.append(args[i]); }
         Player b = clanBot();
         if (b == null) { player.sendMessage("<col=0b5e1f>Nobody's in the clan chat right now."); return; }

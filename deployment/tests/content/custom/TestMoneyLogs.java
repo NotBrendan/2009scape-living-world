@@ -10,7 +10,7 @@ public final class TestMoneyLogs {
         check("drift low", CoinWatch.refDrift(-30.1) && !CoinWatch.refDrift(-30));
         check("drift high", CoinWatch.refDrift(60.1) && !CoinWatch.refDrift(60));
         check("drift line", CoinWatch.driftLine(600, 1000).startsWith("DRIFT total 600 vs ref 1000 (-40.0%)"));
-        check("ref off by default", CoinWatch.REF_GP == 0 && CoinWatch.refPct(0, 5) == 0);
+        check("ref matches -Dcoinwatch.ref (0 = off by default): " + CoinWatch.REF_GP, CoinWatch.REF_GP == Long.getLong("coinwatch.ref", 0L) && CoinWatch.refPct(0, 5) == 0); // w53: branch on the knob (live 250000)
         System.out.println("[TestMoneyLogs] DONE " + pass + " pass, " + fail + " fail");
         if (fail > 0) System.exit(1);
     }

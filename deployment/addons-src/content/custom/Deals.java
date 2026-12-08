@@ -133,6 +133,7 @@ public final class Deals implements StartupListener {
         int guide = ref(id);
         if (guide <= 0) { if (dbg) System.out.println("[Deals]  no: guide 0"); return false; }
         for (Offer o : OFFERS) if (o.seller == seller) { if (dbg) System.out.println("[Deals]  no: already calling out"); return false; } // one callout at a time
+        if (W49Chat.QUIET && !W49Chat.calloutHeard(seller, id, n)) return false; // w49 bots.deals.quietCallout: nobody to hear it, so the caller supplies the Exchange now (the expire path's Ledger.supply)
         Player mate = BotChat.Trust.trustedNear(seller, 15); // a player this bot knows well is in the bank
         int unit = Math.max(1, guide * (mate != null ? 91 : DISCOUNT_PERCENT) / 100); // morning review 10-23: never under the 92%/91% floors (was 88/90)
         Offer o = new Offer(seller, id, n, unit);
@@ -207,7 +208,7 @@ public final class Deals implements StartupListener {
         int used = batches * inAmt;
         int out = Math.max(1, (int) Math.floor(batches * recipe.amount * 0.85));
         if (!seller.getBank().remove(new Item(id, used))) return false;
-        artisan.getBank().add(new Item(id, used));
+        if (W51Coin.ADD_FAIL) W51Coin.place(artisan, id, used, "deal split"); else artisan.getBank().add(new Item(id, used));
         Owed ow = new Owed(artisan, seller, recipe.product, out); ow.rawId = id; ow.rawQty = used;
         OWED.add(ow);
         splitsToday++;
@@ -230,9 +231,9 @@ public final class Deals implements StartupListener {
             w.qty -= give; if (w.qty <= 0) OWED.remove(w); // a 28-a-batch cook owing 85 keeps owing 57 (review 10-22)
             if (!w.gatherer.isArtificial()) Artisans.OWED_PRODUCTS.merge(product, -give, (a, b) -> Math.max(0, a + b));
             if (w.gatherer.isActive()) {
-                if (!w.gatherer.getBank().add(new Item(product, give)) && !w.gatherer.getInventory().add(new Item(product, give))) Ledger.Wallet.credit(w.gatherer.getUsername(), (long) Math.max(1, MarketBrain.value(product)) * give); // a full bank doesn't eat the split (review 10-22)
+                if (!w.gatherer.getBank().add(new Item(product, give)) && !w.gatherer.getInventory().add(new Item(product, give))) { if (W51Coin.SETTLE_OWED) W51Coin.owedUnplaced(artisan, w.gatherer, product, give, "full"); else Ledger.Wallet.credit(w.gatherer.getUsername(), (long) Math.max(1, MarketBrain.value(product)) * give); } // a full bank doesn't eat the split (review 10-22)
                 BotChat.say(artisan, String.format(BotChat.pick("%s, your %d %s are in. Kept a few for the trouble.", "That's %2$d %3$s for you, %1$s. Pleasure."), w.gatherer.getUsername(), give, name(product))); // positional: the plain %d got the name (IllegalFormatConversionException d != String, audit §11)
-            } else Ledger.Wallet.credit(w.gatherer.getUsername(), (long) MarketBrain.value(product) * give); // gone for the day: coins instead
+            } else if (W51Coin.SETTLE_OWED) W51Coin.owedUnplaced(artisan, w.gatherer, product, give, "offline"); else Ledger.Wallet.credit(w.gatherer.getUsername(), (long) MarketBrain.value(product) * give); // gone for the day: coins instead
             System.out.println("[Deals] split settled: " + artisan.getUsername() + " gave " + w.gatherer.getUsername() + " " + give + " x " + name(product));
         }
         return left;
@@ -261,7 +262,7 @@ public final class Deals implements StartupListener {
             if (Ledger.Wallet.pay(w.artisan, coins)) { Ledger.Wallet.credit(w.gatherer.getUsername(), coins); System.out.println("[Deals] split paid in coins instead: " + w.artisan.getUsername() + " -> " + w.gatherer.getUsername() + " " + coins + " gp"); }
             else if (w.rawId > 0 && w.artisan.getBank().getAmount(w.rawId) > 0 && w.artisan.getBank().remove(new Item(w.rawId, w.took = Math.min(w.rawQty, w.artisan.getBank().getAmount(w.rawId))))) { // can't pay: hand the raw goods back
                 int back = w.took; // only what was taken from the artisan (was min(rawQty, rawQty): the whole lot came back even when part was already used, audit 10-22)
-                if (w.gatherer.isActive()) w.gatherer.getBank().add(new Item(w.rawId, back)); else Ledger.supply(w.gatherer, w.rawId, back); // E-5 follow-up: this line had slipped into the comment above, so the goods vanished
+                if (w.gatherer.isActive()) { if (W51Coin.ADD_FAIL) W51Coin.place(w.gatherer, w.rawId, back, "split cancel"); else w.gatherer.getBank().add(new Item(w.rawId, back)); } else Ledger.supply(w.gatherer, w.rawId, back); // E-5 follow-up: this line had slipped into the comment above, so the goods vanished
                 System.out.println("[Deals] split cancelled: " + w.artisan.getUsername() + " couldn't pay, " + back + " x " + name(w.rawId) + " returned to " + w.gatherer.getUsername());
                 try { Failures.Econ.splitCancelled(w.artisan, w.product, w.rawId, back); } catch (Throwable ignored) { } // batch 19c §4.4
             }
@@ -365,14 +366,14 @@ public final class Deals implements StartupListener {
         Ledger.Wallet.give(o.seller, total);
         try { Failures.econNote(b, Failures.DEAL_BUY); Failures.econNote(o.seller, Failures.DEAL_SELL); Failures.Econ.dealPrice(o.seller, o.id, o.unit, "bot", "deal_settle"); } catch (Throwable ignored) { } // batch 19c §4.1 / §4.6
         SmartAdventurers.FIRST_PAID.putIfAbsent(o.seller.getUsername().toLowerCase(Locale.ROOT), System.currentTimeMillis());
-        b.getBank().add(new Item(o.id, qty));
+        if (W51Coin.ADD_FAIL) W51Coin.place(b, o.id, qty, "deal settle"); else b.getBank().add(new Item(o.id, qty));
         tradesToday++;
         o.done = true; OFFERS.remove(o);
         BotChat.clearActivity(o.seller);
         String notes = qty > 20 ? ", as notes" : "";
         BotChat.say(o.seller, String.format(BotChat.pick("%d %s%s. Cheers, %s.", "Done. %d %s%s, pleasure doing business, %s."), qty, name(o.id), notes, b.getUsername()));
         System.out.println("[Deals] " + o.seller.getUsername() + " sold " + qty + " x " + name(o.id) + " to " + b.getUsername() + " at the bank for " + total + " gp");
-        if (o.qty > qty && !o.onRequest) { o.seller.getBank().remove(new Item(o.id, o.qty - qty)); Ledger.supply(o.seller, o.id, o.qty - qty); }
+        if (o.qty > qty && !o.onRequest) { if (W51Coin.SETTLE_STOCK) W51Coin.restStock(o.seller, o.id, o.qty - qty); else { o.seller.getBank().remove(new Item(o.id, o.qty - qty)); Ledger.supply(o.seller, o.id, o.qty - qty); } }
     }
 
     // ------------------------------------------------------------------ a human steps in

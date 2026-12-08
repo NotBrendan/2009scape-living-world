@@ -60,6 +60,8 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         try { Deals.settleForShutdown(); } catch (Throwable t) { System.out.println("[SmartAdv] shutdown splits: " + t); }
         try { TravellingTraders.stashForShutdown(); } catch (Throwable t) { System.out.println("[SmartAdv] shutdown traders: " + t); }
         try { Artisans.settleForShutdown(); } catch (Throwable t) { System.out.println("[SmartAdv] shutdown artisan batches: " + t); } // audit E-17
+        if (W50Look.ALCH_PACE) try { W50Look.flushAlch(); } catch (Throwable t) { System.out.println("[W50] alch flush: " + t); } // w50: casts not yet paid: active bots to the bank (saved by saveProfiles below), gone bots to the offline queue (Ledger.save)
+        if (W57Sync.SAVES) W57Sync.closeSaves(); // w57: no queued save may land after the synchronous final saves below
         try { Artisans.saveAll(); } catch (Throwable t) { System.out.println("[SmartAdv] shutdown artisans: " + t); }
         try { ServiceBots.saveAll(); } catch (Throwable t) { System.out.println("[SmartAdv] shutdown service bots: " + t); }
         try { RouteMap.save(); Resources.save(); } catch (Throwable t) { System.out.println("[SmartAdv] shutdown route map: " + t); }
@@ -195,7 +197,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             }
             if (task == AfkTasks.Task.SNAPE) { skill = -1; level = 35; } // hobgoblins (level 28) share the peninsula
             JOBS.add(new Job(task, skill, level));
-            if (W5aSkills.SHARK && task == AfkTasks.Task.HARPOON) { // W5a (-Dbots.fish.shark): tuna/swordfish row keeps 35; sharks get their own row at 76 on the Net/Harpoon spots
+            if (Boolean.getBoolean("bots.fish.shark") && W5aSkills.SHARK && task == AfkTasks.Task.HARPOON) { // w54 G15: W5aSkills not loaded here with its -D off // W5a (-Dbots.fish.shark): tuna/swordfish row keeps 35; sharks get their own row at 76 on the Net/Harpoon spots
                 Job h = JOBS.get(JOBS.size() - 1); h.prodOv = W5aSkills.harpoonFish(true, false, task.products); h.spotRule = W5aSkills.spotRule(true, false);
                 Job s = new Job(task, skill, W5aSkills.SHARK_LEVEL); s.prodOv = W5aSkills.harpoonFish(true, true, task.products); s.spotRule = W5aSkills.spotRule(true, true); s.sharkRow = true; s.labelOv = "Sharks";
                 JOBS.add(s);
@@ -219,8 +221,8 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         }
     }
 
-    static { if (RcRuns.ON) JOBS.add(RcRuns.row()); } // W8 (-Dbots.rc.runs): one rune-run row (carrier task ESSENCE, no products); flag off: no row
-    static { if (W17b.ON) JOBS.add(W17b.row()); } // W17b (-Dbots.rc.natureLaw, default off): one nature-run row after the rune-run row; flag off: no row
+    static { if (Boolean.getBoolean("bots.rc.runs") && RcRuns.ON) JOBS.add(RcRuns.row()); } // w54 G15: RcRuns not loaded in <clinit> with its -D off; // W8 (-Dbots.rc.runs): one rune-run row (carrier task ESSENCE, no products); flag off: no row
+    static { if (Boolean.getBoolean("bots.rc.natureLaw") && W17b.ON) JOBS.add(W17b.row()); } // w54 G15: W17b not loaded in <clinit> with its -D off; // W17b (-Dbots.rc.natureLaw, default off): one nature-run row after the rune-run row; flag off: no row
 
     @Override
     public void startup() {
@@ -761,7 +763,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         JSONArray arr = new JSONArray();
         java.util.Set<String> written = new java.util.HashSet<>();
         for (Player b : BOTS) {
-            if (b == null || !b.isActive()) continue;
+            if (b == null || !b.isActive()) { if (W55Safe.VANISH_KEEP) W55Safe.keepVanished(b, arr, written); continue; } // w55 bots.safe.vanishKeep (G7a)
             if (!written.add(b.getUsername().toLowerCase(Locale.ROOT))) continue;
             JSONObject j = new JSONObject(); JSONArray lv = new JSONArray();
             for (int i = 0; i < 24; i++) lv.add(b.getSkills().getStaticLevel(i));
@@ -777,6 +779,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             String[] st = STORY.get(key); if (st != null) { j.put("catch", st[0]); j.put("grudge", st[1]); }
             Profile items = new Profile(); captureItems(b, items); putItems(j, items);
             arr.add(j);
+            if (W55Safe.VANISH_KEEP) W55Safe.remember(key, j); // w55 bots.safe.vanishKeep (G7a): kept for the day this bot vanishes
         }
         // Remembered bots that have not been spawned yet this boot (spawns take ~25 min) must not drop out of the book.
         List<Profile> unspawned = new ArrayList<>();
@@ -899,13 +902,17 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
     }
 
     /** A fresh bot (game thread, straight after the assembler made it): the counter tail goes, see above. */
-    static void humanName(AIPlayer bot) {
+    static void humanName(AIPlayer bot) { humanName(bot, RNG); }
+    /** w89: the same with the name drawn from r (spawn passes its slot stream under -Dsmartbots.seed.rng; RNG otherwise). */
+    static void humanName(AIPlayer bot, Random r) { humanName(bot, r, null); }
+    /** w89 fix1: seedBase (non-null only under -Dsmartbots.seed.rng) replaces the engine's pool name, which other spawns drain differently per arm. */
+    static void humanName(AIPlayer bot, Random r, String seedBase) {
         if (!HUMAN_NAMES || bot == null) return;
         String was = bot.getUsername();
         try {
             String tail = String.valueOf(bot.getUid() + 1); // the constructor appends currentUID + 1, then stores currentUID as uid
-            String base = was != null && was.endsWith(tail) ? was.substring(0, was.length() - tail.length()) : null;
-            String n = pickHumanName(base, SmartAdventurers::nameTaken, RNG);
+            String base = seedBase != null ? seedBase : was != null && was.endsWith(tail) ? was.substring(0, was.length() - tail.length()) : null;
+            String n = pickHumanName(base, SmartAdventurers::nameTaken, r);
             if (n == null) { humanNameKept++; return; }
             setUsername(bot, n);
             String k = n.toLowerCase(Locale.ROOT);
@@ -1114,45 +1121,49 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
     }
 
     static void spawn() {
-        Location start = LUMBRIDGE.transform(RNG.nextInt(5) - 2, RNG.nextInt(5) - 2, 0);
+        final Random R = W89Roster.rng(RNG, spawned, false); // w89 (-Dsmartbots.seed.rng, farm only, default off): the slot's own stream; off = RNG itself, the draws unchanged
+        final Random N = W89Roster.split(R); // w89 fix1: the name's own stream (on), so a name retry cannot shift the levels below; off = R, no draw
+        Location start = LUMBRIDGE.transform(R.nextInt(5) - 2, R.nextInt(5) - 2, 0);
         if (spawned < SAVED.size()) { Profile p = SAVED.get(spawned); spawned++; restoreSafe(p, start, "spawn", 0); return; } // batch 22 S-10: a profile that throws goes to RETRY instead of blocking the queue
         spawned++;
         // New blood: three in four start green and must earn their levels; one in four is a veteran who can supply the high-end stuff.
-        boolean veteran = RNG.nextInt(4) == 0;
+        boolean veteran = R.nextInt(4) == 0;
         CombatBotAssembler.Tier tier = veteran ? CombatBotAssembler.Tier.MED : CombatBotAssembler.Tier.LOW;
-        AIPlayer bot = new CombatBotAssembler().MeleeAdventurer(tier, start); ph("create");
-        humanName(bot); ph("name"); // P31 fix 1: before anything is filed under the name
-        boolean miner = veteran && RNG.nextInt(3) == 0;
+        W89Roster.engine(R); AIPlayer bot = new CombatBotAssembler().MeleeAdventurer(tier, start); ph("create");
+        humanName(bot, N, W89Roster.base(N)); ph("name"); // P31 fix 1: before anything is filed under the name
+        boolean miner = veteran && R.nextInt(3) == 0;
         for (int skill : GATHER_SKILLS) {
-            int lvl = veteran ? 55 + RNG.nextInt(36) : 10 + RNG.nextInt(26);
-            if (miner && skill == Skills.MINING) lvl = 85 + RNG.nextInt(10);
+            int lvl = veteran ? 55 + R.nextInt(36) : 10 + R.nextInt(26);
+            if (miner && skill == Skills.MINING) lvl = 85 + R.nextInt(10);
             bot.getSkills().setStaticLevel(skill, lvl);
             bot.getSkills().setLevel(skill, lvl);
         }
-        Ledger.Wallet.give(bot, veteran ? 20_000 + RNG.nextInt(40_000) : 600); // a nest egg, or enough for an iron set
+        Ledger.Wallet.give(bot, veteran ? 20_000 + R.nextInt(40_000) : 600); // a nest egg, or enough for an iron set
         payForGear(bot);
         // A trade to follow (B15): the miner mines; everyone else leans towards whatever they are best at, a few just fight.
-        int fav = miner ? Skills.MINING : RNG.nextInt(5) == 0 ? -1 : bestGatherSkill(bot);
-        enlist(bot, veteran, false, fav, 0, RNG.nextInt(BotLife.Town.values().length), veteran ? "set out (veteran)" : "set out (fresh)");
+        int fav = miner ? Skills.MINING : R.nextInt(5) == 0 ? -1 : bestGatherSkill(bot);
+        enlist(bot, veteran, false, fav, 0, R.nextInt(BotLife.Town.values().length), veteran ? "set out (veteran)" : "set out (fresh)");
     }
 
     /** E27: a seasoned fighter. Combat 90+, prayer for the big hunts, an anti-dragon shield and Dragon Slayer behind them. */
     static void spawnHigh() {
-        Location start = LUMBRIDGE.transform(RNG.nextInt(5) - 2, RNG.nextInt(5) - 2, 0);
+        final Random R = W89Roster.rng(RNG, spawnedHigh, true); // w89: as spawn(), the high-tier slots apart
+        final Random N = W89Roster.split(R); // w89 fix1, as spawn()
+        Location start = LUMBRIDGE.transform(R.nextInt(5) - 2, R.nextInt(5) - 2, 0);
         if (spawnedHigh < SAVED_HIGH.size()) { Profile p = SAVED_HIGH.get(spawnedHigh); spawnedHigh++; restoreSafe(p, start, "spawnHigh", 0); return; } // the ones we know come back first (batch 22 S-10: a failure goes to RETRY)
         spawnedHigh++;
-        AIPlayer bot = new CombatBotAssembler().MeleeAdventurer(CombatBotAssembler.Tier.HIGH, start);
-        humanName(bot); // P31 fix 1
-        for (int sk : new int[]{Skills.ATTACK, Skills.STRENGTH, Skills.DEFENCE, Skills.HITPOINTS}) { int l = 85 + RNG.nextInt(11); bot.getSkills().setStaticLevel(sk, l); bot.getSkills().setLevel(sk, l); }
-        int pray = 52 + RNG.nextInt(19); bot.getSkills().setStaticLevel(Skills.PRAYER, pray); bot.getSkills().setLevel(Skills.PRAYER, pray);
-        for (int skill : GATHER_SKILLS) { int lvl = 60 + RNG.nextInt(31); bot.getSkills().setStaticLevel(skill, lvl); bot.getSkills().setLevel(skill, lvl); }
+        W89Roster.engine(R); AIPlayer bot = new CombatBotAssembler().MeleeAdventurer(CombatBotAssembler.Tier.HIGH, start);
+        humanName(bot, N, W89Roster.base(N)); // P31 fix 1
+        for (int sk : new int[]{Skills.ATTACK, Skills.STRENGTH, Skills.DEFENCE, Skills.HITPOINTS}) { int l = 85 + R.nextInt(11); bot.getSkills().setStaticLevel(sk, l); bot.getSkills().setLevel(sk, l); }
+        int pray = 52 + R.nextInt(19); bot.getSkills().setStaticLevel(Skills.PRAYER, pray); bot.getSkills().setLevel(Skills.PRAYER, pray);
+        for (int skill : GATHER_SKILLS) { int lvl = 60 + R.nextInt(31); bot.getSkills().setStaticLevel(skill, lvl); bot.getSkills().setLevel(skill, lvl); }
         bot.getSkills().updateCombatLevel();
         bot.getSkills().rechargePrayerPoints();
-        Ledger.Wallet.give(bot, 120_000 + RNG.nextInt(130_000)); // years of adventuring behind them
+        Ledger.Wallet.give(bot, 120_000 + R.nextInt(130_000)); // years of adventuring behind them
         payForGear(bot);
         armForDragons(bot);
         if (Boolean.getBoolean("xp.debug")) System.out.println("[XPDBG] new high " + bot.getUsername() + " bad=[" + xpCheck(bot) + "]");
-        enlist(bot, true, true, -1, 0, RNG.nextInt(BotLife.Town.values().length), "set out (high tier)");
+        enlist(bot, true, true, -1, 0, R.nextInt(BotLife.Town.values().length), "set out (high tier)");
     }
 
     /** Anti-dragon shield from the shop, Dragon Slayer done: the prerequisites before any dragon (S7). */
@@ -1347,6 +1358,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
     static Brain brainOf(Player p) { return p == null ? null : BRAINS.get(p.getUsername().toLowerCase(Locale.ROOT)); }
     static boolean meleeFallback(Player p) { Brain b = brainOf(p); return b != null && b.meleeFallback; }
     static boolean castTrip(Player p) { Brain b = brainOf(p); return b != null && b.castTrip; }
+    static void w41TripEnd(Player p, int magicXp, String why) { Brain b = brainOf(p); if (b != null) b.w41End(magicXp, why); } // w41-magic: called behind W41Magic.ON only
     static boolean isArrow(int id) { for (int a : Brain.ARROWS) if (a == id) return true; return false; }
     static int bowIndex(int id) { for (int i = 0; i < Brain.BOWS.length; i++) if (Brain.BOWS[i] == id) return i; return -1; }
     /** F3: can the worn bow fire this arrow (ARROW_MAX_BOW). */
@@ -1396,11 +1408,13 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         seedAgility(bot, veteran, high);
         seedWolfWhistle(bot, veteran, high); // W3 fix 3 (-Dbots.summoning.wwSeed, default off)
         seedStyle(bot, fav); ph("e.seed");
+        if (W50Look.STABLE) W50Look.applyLook(bot); // w50 (-Dbots.stableLook): the same look for this name every login
         try { Gates.seedQuests(bot, high); } catch (Throwable t) { System.out.println("[SmartAdv] quests for " + bot.getUsername() + ": " + t); } // a quest log that fits its levels
         try { bot.getProperties().setRetaliating(true); } catch (Throwable ignored) { } // auto-retaliate on, like every 2009 player (bots died quietly to highwaymen on shop walks)
         ph("e.quests");
         Seed.apply(bot); // W0 A0: scenario seeding (farm worlds only, flags off = no-op)
         SeedFire.apply(bot); // W8 lane I: test-only switch-fire seeding (-Dsmartbots.seed.fire, farm worlds only, off = no-op)
+        SeedFire.ranger(bot, fav); // w45-ranged: the bots.ranged.ladder recipe goes to rangers only (-Dsmartbots.seed.fire, farm worlds only, off = no-op)
         Brain brain = new Brain();
         if (Slayer.DOOR) try { Slayer.surface(bot, "brain start"); } catch (Throwable ignored) { } // slayer4: a bot left underground by Vannaka climbs back up
         if (Slayer.DURADEL) try { W13Duradel.leave(bot, "brain start"); } catch (Throwable ignored) { } // w13 lane B: a bot left in Shilo rides back to Brimhaven
@@ -1414,6 +1428,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         HIGH_TIER.put(key, high);
         HOME.put(key, home);
         BRAINS.put(key, brain);
+        if (W55Safe.ZERO_HP) zeroHpWatch(bot, key, brain); // w99 (-Dbots.safe.zeroHpDeath, default off)
         if (FarmSave.ON) try { FarmSave.Rec fr = FarmSave.restore(bot, bot.getUsername(), System.currentTimeMillis()); if (fr != null && fr.siteIdx >= 0) { brain.farmSite = fr.siteIdx; brain.farmDue = fr.due; Farming.ACTIVE.add(key); } if (fr != null && W9Trees.RUN) brain.treeRestore(fr, System.currentTimeMillis()); } catch (Throwable t) { System.out.println("[FarmSave] restore for " + bot.getUsername() + ": " + t); } // W2: saved crops back (break end, restart, retry); a bad file never stops the login
         { Map<String, Long> bl = SAVED_BLACKLISTS.get(key); if (bl != null) brain.blacklist.putAll(bl); Integer dn = SAVED_DEATHS.get(key); if (dn != null) brain.deaths = dn; } // combat review 10-23 #5: what killed it before the restart
         ENLISTED.putIfAbsent(key, System.currentTimeMillis());
@@ -1426,7 +1441,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         GameWorld.getPulser().submit(new core.game.system.task.Pulse(3) {
             @Override
             public boolean pulse() {
-                if (!bot.isActive()) return true; // logged out or cleared: the heartbeat ends with it
+                if (!bot.isActive()) { if (W118LeftLine.ON) leftLine(bot, key, brain); return true; } // logged out or cleared: the heartbeat ends with it; w118 (-Dcoinwatch.leftLine): one counters-only line
                 try { brain.tick(); } catch (Throwable ignored) { }
                 return false;
             }
@@ -1574,8 +1589,112 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         return ok.isEmpty() ? 0 : ok.get(RNG.nextInt(ok.size()));
     }
 
+    // ---- w99 (-Dbots.safe.zeroHpDeath, default off; the test notes): the engine's CombatBot.tick deregisters a bot at 0
+    // lifepoints (no death, no log; diag88). A "w99zero" logout listener queues a recovery: profile from the cleared object, back at Lumbridge.
+    static void zeroHpWatch(AIPlayer bot, String key, Brain brain) {
+        try {
+            bot.logoutListeners.put(W99ZeroHp.KEY, pl -> {
+                try { zeroHpQueue(bot, key, brain); } catch (Throwable ignored) { } // never throws into Player.finishClear
+                return kotlin.Unit.INSTANCE;
+            });
+        } catch (Throwable t) { System.out.println("[Safe] zeroHpDeath watch " + key + ": " + t); }
+    }
+    /** w118 (-Dcoinwatch.leftLine): the heartbeat saw this bot object inactive (once per object). Prints only; never throws. */
+    static void leftLine(AIPlayer bot, String key, Brain brain) {
+        try {
+            long now = System.currentTimeMillis();
+            String why = W118LeftLine.reason(BRAINS.get(key) == brain, brain.zeroQueuedAt, now); // fix1: this object's w99 QUEUE time, not the per-name LAST
+            Location l = bot.getLocation();
+            long coins = Ledger.Wallet.coins(bot);
+            String inRepo = "?"; // fix1 (Q5b): is the object still in the world's player list
+            try { boolean in = false; for (Player p : core.game.world.repository.Repository.getPlayers()) if (p == bot) { in = true; break; } inRepo = String.valueOf(in); } catch (Throwable ignored) { }
+            W118LeftLine.left(key, coins, why); // fix1: cleared/zeroHp coins wait in GONE for the CoinWatch status-line tail
+            System.out.println(W118LeftLine.line(bot.getUsername(), coins, bot.getSkills().getLifepoints(), bot.getSkills().getMaximumLifepoints(),
+                    l == null ? -1 : l.getX(), l == null ? -1 : l.getY(), l == null ? -1 : l.getZ(), brain.lastJob != null ? brain.lastJob.label() : null,
+                    bot.getAttribute("state:death", false), why, W118LeftLine.count(why), inRepo));
+        } catch (Throwable t) { System.out.println("[CoinWatch] left: " + bot.getUsername() + " (read failed: " + t.getClass().getSimpleName() + ")"); }
+    }
+
+    /** Inside Player.finishClear (the listeners are being iterated): decides, logs and submits a pulse. Never removes itself, changes no world state. */
+    static void zeroHpQueue(AIPlayer bot, String key, Brain brain) {
+        boolean deathSeen = bot.getAttribute("state:death", false);
+        String d = W99ZeroHp.onClear(key, true, BRAINS.get(key) == brain, bot.getSkills().getLifepoints(), Ledger.Wallet.SHUTTING_DOWN, deathSeen, System.currentTimeMillis());
+        if (W118LeftLine.ON && W99ZeroHp.IGNORE.equals(d)) { W118LeftLine.IGNORED.incrementAndGet(); if (BRAINS.get(key) == brain) System.out.println(W118LeftLine.ignoredLine(bot.getUsername(), bot.getSkills().getLifepoints(), true)); } // w118: the clears w99 does not take; fix1: the line only for a live brain (not every logOut)
+        if (W99ZeroHp.IGNORE.equals(d) || W99ZeroHp.INFLIGHT.equals(d)) return; // a logout asked, LP above 0, shutdown, or already queued
+        if (!W99ZeroHp.QUEUE.equals(d)) { System.out.println(W99ZeroHp.skipLine(bot.getUsername(), d)); return; } // cooldown / cap: old behaviour (vanishKeep)
+        brain.zeroQueuedAt = System.currentTimeMillis(); // w118 fix1: per object, read by leftLine (reason=zeroHp)
+        Location l = bot.getLocation();
+        System.out.println(W99ZeroHp.line(bot.getUsername(), l == null ? -1 : l.getX(), l == null ? -1 : l.getY(), l == null ? -1 : l.getZ(), deathSeen, brain.lastJob != null ? brain.lastJob.label() : null));
+        try {
+            GameWorld.getPulser().submit(new core.game.system.task.Pulse(W99ZeroHp.DELAY_TICKS) {
+                @Override
+                public boolean pulse() { zeroHpRecover(bot, key, brain); return true; }
+            });
+        } catch (Throwable t) { W99ZeroHp.done(key, false); System.out.println(W99ZeroHp.failLine(bot.getUsername(), "queue: " + t)); }
+    }
+    /** Game thread, DELAY_TICKS after the clear. A zero-length break: capture first (a throw = no respawn, old behaviour), then the
+     *  old object leaves BRAINS and BOTS (else buildProfiles L766 keeps the stale entry and skips the live one), then restoreSafe. No death drop. */
+    static void zeroHpRecover(AIPlayer bot, String key, Brain brain) {
+        boolean done = false;
+        try {
+            if (BRAINS.get(key) != brain || bot.isActive()) { System.out.println(W99ZeroHp.failLine(bot.getUsername(), "brain replaced or bot active again")); return; }
+            try { Bob.leave(bot, "death"); } catch (Throwable ignored) { } // P86 hook 7, as a death
+            Profile p;
+            try { p = zeroHpProfile(bot, brain, key); }
+            catch (Throwable t) { System.out.println(W99ZeroHp.failLine(bot.getUsername(), "capture: " + t)); return; } // nothing removed: the vanishKeep path as before
+            // from here the old object's containers are never read again
+            if (Farming.ON) try { brain.farmLogout(); } catch (Throwable ignored) { } // C8, as logOut
+            if (brain.starUntil > 0) try { brain.endStar(); } catch (Throwable ignored) { } // frees its AT_STAR slot, as logOut
+            if (brain.summon != 0) try { Summon.free(bot.getUsername()); } catch (Throwable ignored) { } // endSummon is not run: free the cellar seat (review gonogo 5)
+            brain.errandFor = null; brain.slay = 0;
+            try { Scenes.Greet.drop(bot, "death"); } catch (Throwable ignored) { }
+            try { Scenes.RescueTalk.forget(bot); } catch (Throwable ignored) { }
+            if (brain.crew != null) try { brain.crew.leave(brain); } catch (Throwable ignored) { }
+            brain.running = false;
+            BRAINS.remove(key);
+            restoringProf = p; // as comeBack (batch 22 S-10): in the book while it is in neither BOTS nor OFFLINE nor the vanishKeep map (a shutdown save in between)
+            W55Safe.forget(key); // LAST_SAVED / VANISH_LOGGED cleared (empty maps with vanishKeep off): the new object is saved from BOTS
+            try { RouteMap.forget(key); } catch (Throwable ignored) { }
+            try { Preflight.forget(bot); } catch (Throwable ignored) { }
+            try { NavWalker.forget(bot); } catch (Throwable ignored) { }
+            AfkTasks.RUNNING.remove(key);
+            try { BotChat.clearActivity(bot); } catch (Throwable ignored) { }
+            BOTS.remove(bot); // the old object leaves BOTS before restore adds the new one
+            boolean up = restoreSafe(p, LUMBRIDGE.transform(RNG.nextInt(5) - 2, RNG.nextInt(5) - 2, 0), "zeroHpDeath", 0); // false: kept in RETRY (saved), as comeBack
+            W99ZeroHp.done(key, true); done = true;
+            long ib = zeroHpItems(p), ia = -1, ca = -1;
+            for (Player nb : BOTS) if (nb != null && nb != bot && nb.isActive() && p.name.equalsIgnoreCase(nb.getUsername())) { Profile q = new Profile(); try { Item[] e2 = nb.getEquipment().toArray(); for (int s = 0; s < e2.length; s++) if (e2[s] != null && s != 13) q.gear.add(e2[s].getId()); } catch (Throwable ignored) { } captureItems(nb, q); ia = zeroHpItems(q); ca = Ledger.Wallet.coins(nb); }
+            System.out.println(W99ZeroHp.backLine(p.name, up, ib, ia, p.coins, ca));
+        } catch (Throwable t) {
+            System.out.println(W99ZeroHp.failLine(bot.getUsername(), String.valueOf(t)));
+        } finally { if (!done) W99ZeroHp.done(key, false); }
+    }
+    /** The logOut profile (L1606-1616 fields) from the cleared object: clear() leaves bank, pack and worn gear alone (w64 F1). */
+    static Profile zeroHpProfile(AIPlayer bot, Brain brain, String key) {
+        try { brain.dressBack(); } catch (Throwable ignored) { } // stashed helm/shield back on, as logOut
+        try { PlayerTrades.dropGives(bot); } catch (Throwable ignored) { }
+        bot.getInventory().toArray(); bot.getBank().toArray(); // captureItems swallows a read error: read once here so a throw means no respawn
+        Profile p = new Profile();
+        p.name = bot.getUsername(); p.veteran = VETERAN.getOrDefault(key, false);
+        for (int i = 0; i < 24; i++) p.levels[i] = bot.getSkills().getStaticLevel(i);
+        p.xp = new double[24]; for (int i = 0; i < 24; i++) p.xp[i] = bot.getSkills().getExperience(i);
+        Item[] eq = bot.getEquipment().toArray(); for (int s = 0; s < eq.length; s++) if (eq[s] != null && s != 13) p.gear.add(eq[s].getId());
+        captureItems(bot, p);
+        p.coins = Ledger.Wallet.coins(bot); p.fav = brain.fav; p.goal = brain.goal; p.home = brain.home; p.high = HIGH_TIER.getOrDefault(key, false);
+        p.direct = DIRECT_NAMES.contains(key);
+        String[] st = STORY.get(key); if (st != null) { p.catchphrase = st[0]; p.grudge = st[1]; }
+        return p;
+    }
+    static long zeroHpItems(Profile p) {
+        long n = p.gear.size() + Math.max(0, p.ammoAmt);
+        for (int[] x : p.pack) n += x[1];
+        for (int[] x : p.bank) n += x[1];
+        return n;
+    }
+
     /** Logs a bot out for a break (B13). Its profile is kept in OFFLINE and it comes back later by the restore path. Returns the profile (nameClash renames it). */
     static Profile logOut(AIPlayer bot, Brain brain) {
+        if (W55Safe.LOGOUT_ONCE && W55Safe.loggedOutAlready(bot)) return null; // w55 bots.safe.logOutOnce (G7b): a second logOut (Pulse(3) race) adds no second OFFLINE profile
         try { Bob.leave(bot, "logout"); } catch (Throwable ignored) { } // P86 hook 4 (F14: bot.clear never removes a familiar)
         try { Scenes.Greet.drop(bot, "logout"); } catch (Throwable ignored) { } // P57 A6
         try { Scenes.RescueTalk.forget(bot); } catch (Throwable ignored) { } // P66: a stand-in forgets what it heard
@@ -1603,6 +1722,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         String[] st = STORY.get(key); if (st != null) { p.catchphrase = st[0]; p.grudge = st[1]; }
         if (brain.crew != null) brain.crew.leave(brain);
         BRAINS.remove(key);
+        if (W55Safe.VANISH_KEEP) W55Safe.forget(key); // w64 F2: a logged-out bot has an OFFLINE profile; no kept entry
         try { RouteMap.forget(key); } catch (Throwable ignored) { }
         try { Preflight.forget(bot); } catch (Throwable ignored) { } // batch 20 A3: a climb in progress
         try { NavWalker.forget(bot); } catch (Throwable ignored) { } // audit B-19: its planner route (STATES) leaked and was reused after the break
@@ -1719,12 +1839,13 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         boolean busy() { return runner != null || errand() || companion != null || errandFor != null || QuestRunner.active(bot); }
         boolean cjFell, cjRolled; // brain1 L2: chooseJob crew fallback (only used with -Dbrain.fix1)
         /** brain1 L1 (-Dbrain.fix1): a Watchdog rescue also ends the mill, slayer, agility, star and delivery errands (the shop walk stays: it resumes from the bank). */
-        void errandsRescued() { if (mill != 0) { mill = 0; BotChat.clearActivity(bot); } if (slay != 0) { slay = 0; if (slaySt != null) slaySt.errandTo = null; BotChat.clearActivity(bot); } if (agiStep >= 0) agiStep = -1; if (starUntil > 0) endStar(); if (delivering) endDelivery(false); }
+        void errandsRescued() { if (W54Fix.CON_FEE && mill != 0) W54Fix.feeUnpaid(bot.getUsername(), "rescued"); if (mill != 0) { mill = 0; BotChat.clearActivity(bot); } if (slay != 0) { slay = 0; if (slaySt != null) slaySt.errandTo = null; BotChat.clearActivity(bot); } if (agiStep >= 0) agiStep = -1; if (starUntil > 0) endStar(); if (delivering) endDelivery(false); }
         AfkTasks.Runner runner;
         AfkTasks.Task current;
         long nextThink = System.currentTimeMillis() + 5_000, nextChat;
         int trips;
         Job lastJob;
+        volatile long zeroQueuedAt = -1; // w118 fix1: when the w99 recovery queued THIS object (-1 never); leftLine's reason=zeroHp
         final BrokeSkip zeroSkip = BrokeSkip.ON ? new BrokeSkip() : null; // W4 guards (-Dbots.brokeJob.zeroSkip): null with the flag off
         int fav = -2, goal, home;
         int tripsN, fightTripsN; // Summoning in combat (-Dbots.summoning.combat): trips launched this session, and how many were fights
@@ -1800,6 +1921,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             if (bot == null || !bot.isActive()) return;
             long now = System.currentTimeMillis();
             if (now < nextThink) return;
+            if (W50Look.ALCH_PACE && W50Look.alching(bot)) return; // w50 (-Dbots.magic.alchPace): stands where it is until its alchs are cast
             nextThink = now + 4_000;
             try { Spectacle.partyCheck(now); } catch (Throwable t) { System.out.println("[SmartAdv] party check: " + t); } // batch 16 item3 (throttled to 30 s inside)
             checkDeath();
@@ -1861,7 +1983,8 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 try { checkGoal(); } catch (Throwable t) { System.out.println("[SmartAdv] goal check failed for " + bot.getUsername() + ": " + t); }
                 try { checkCape(); } catch (Throwable t) { System.out.println("[SmartAdv] cape check failed for " + bot.getUsername() + ": " + t); } // batch 15 item5
                 if (crew != null) try { crew.shareOut(this); } catch (Throwable ignored) { }
-                if (now > shiftEnd && OFFLINE.size() < COUNT * 2 / 5) { // end of the shift: bank's done, say goodnight (before errands; audit: 44 breaks a day for 96 bots)
+                if (W50Look.STAGGER && now > shiftEnd && OFFLINE.size() >= COUNT * 2 / 5) W50Look.staggerWait(bot.getUsername()); // w50 (-Dbots.logoutStagger): waiting for an offline slot
+                if (now > shiftEnd && OFFLINE.size() < COUNT * 2 / 5 && (!W50Look.STAGGER || W50Look.staggerOk(bot.getUsername(), now))) { // end of the shift: bank's done, say goodnight (before errands; audit: 44 breaks a day for 96 bots)
                     say(BotChat.pick("Right, that's me for today. Night all.", "Logging. Back on later.", "Done for now. Offers are up if you need anything.", "Knackered. Off for a bit.", "Off to bed. Night!", "That's my lot. See you all later.", "Logging off. Don't sell everything while I'm gone.", "Night night. Back tomorrow. Probably."));
                     if (crew != null) { if (crew.leader == this) for (Brain m : crew.members) if (m != this && !(BRAIN_FIX1 && Farming.ON && m.farmDue != 0)) m.shiftEnd = Math.min(m.shiftEnd, now + 60_000); crew.leave(this); } // the crew winds down with its leader
                     if (bot instanceof AIPlayer) { final Brain me = this; GameWorld.getPulser().submit(new core.game.system.task.Pulse(3) { @Override public boolean pulse() { logOut((AIPlayer) bot, me); return true; } }); }
@@ -1871,11 +1994,14 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 if (shopAt != null) return; // just set off to buy its goal
                 if (Slayer.ON && Slayer.SETTLE_FIRST) Slayer.settleFirst(this, now); // slayer4 rider M1: the slayer bookkeeping before the errands below (order unchanged)
                 if (W6Magic.ALCH_ALL && bot.getSkills().getStaticLevel(Skills.MAGIC) >= W6Magic.ALCH_LEVEL && now >= nextAlch) try { W6Magic.alchRoutine++; highAlch(now, true); } catch (Throwable t) { System.out.println("[Magic] alch routine for " + bot.getUsername() + ": " + t); } // W6 Magic (-Dbots.magic.alchAll): High Alchemy as a trip-end routine for any 55+ bot (instant: no return)
+                if (W50Look.ALCH_PACE && W50Look.alching(bot)) return; // w50 (-Dbots.magic.alchPace): no new trip planned while the trip-end alchs are cast
+                if (W46Con.ON && W46Hooks.plan(this, bot, now)) return; // w46-con (-Dbots.con.ladder): a building turn (own counter, no RNG): planks banked, bought or sawn, then furniture in its house
                 if (planPlankRun(now)) return;
                 if (W5aSkills.FIRE_LINE && planFireLine(now)) return; // W5a (-Dbots.fire.line): a pack of surplus logs burnt in a line by the bank
                 if (Hunter.ON && Hunter.plan(this, now)) return; // W8 (-Dbots.hunter): snares at Feldip (and box traps with .chins)
                 if (W17a.ON && W17a.plan(this, now)) return; // W17a (-Dbots.str.defenders, default off): tokens at the animators, then cyclopes for the next defender (no RNG)
                 if (Farming.ON && planFarmRun(now)) return; // C8: allotments + herb patch (-Dbots.farming)
+                if (W48Prayer.ON && W48Hooks.plan(this, bot, now)) return; // w48-prayer (-Dbots.prayer.ladder): a prayer turn (own counter, no RNG): banked bones, or big / dragon bones bought at the Exchange, buried by the bone run
                 if (PrayerRun.ON && planBoneRun(now)) return; // P53: bury bones at the bank (-Dbots.prayerRun)
                 if (Summon.ON && planSummonRun(now)) return; // P62: summoning pouches at Taverley (-Dbots.summoning)
                 if (Slayer.ON && Slayer.tripEnd(this, now)) return; // P54 slayer v1 (flag off: never called)
@@ -1929,6 +2055,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 crewWaitSince = 0;
             }
             if (starUntil > now) { starTick(now); return; }
+            if (W69Gate.STRANDED && !QuestBook.midQuest(bot) && W69Gate.strandedHome(bot, home)) { nextThink = now + 8_000; return; } // w69 (-Dbots.safe.strandedHome): idle in Morytania under the fare west: home first (one paid teleport, else the free one), not a walk into the Paterdomus loop. w71 D4: after a star trip under way, and never a bot with a quest to resume
             if (wantsStar(now)) { startStar(now); return; }
             if (wantsAgility(now)) { startAgility(now); return; }
             final boolean trip8 = Slayer.FIX8 && Slayer.tripFirst(this); // slayer8 c: a held task whose spot is open goes before a player's errand
@@ -3015,31 +3142,35 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         boolean highAlch(long now, boolean routine) {
             if (now < nextAlch || bot.getSkills().getStaticLevel(Skills.MAGIC) < 55 || !(routine || nearGE(bot))) return false;
             nextAlch = now + 10 * 60_000;
+            int[] w60 = W60Fire.ALCH ? W60Fire.alchPlan(bot, ALCH_BOWS) : null; if (W60Fire.ALCH && w60 == null) return false; // w60 (-Dbots.magic.alchAll.fix1): {bow, n} by the player rule (bow over target, alch >= guide, n from the purse), else one skip line
             if (MarketBrain.stockOf(561) < 60) return false;
-            int bow = 0; for (int b : ALCH_BOWS) if (MarketBrain.isSurplus(b) && MarketBrain.stockOf(b) >= 20) { bow = b; break; }
+            int bow = 0; if (w60 != null) bow = w60[0]; else for (int b : ALCH_BOWS) if (MarketBrain.isSurplus(b) && MarketBrain.stockOf(b) >= 20) { bow = b; break; }
             if (bow == 0) return false;
             int alch = 0; try { alch = core.cache.def.impl.ItemDefinition.forId(bow).getAlchemyValue(true); } catch (Throwable ignored) { }
             int cost = MarketBrain.value(bow) + MarketBrain.value(561);
-            if (alch <= cost) return false; // no profit in it: a player wouldn't
-            int n = 10;
+            if (w60 == null) if (alch <= cost) return false; // no profit in it: a player wouldn't (w60 on: alch >= guide checked in alchPlan)
+            int n = w60 != null ? w60[1] : 10; // w60: sized to the purse
             if (Ledger.Wallet.coins(bot) < (long) cost * n) return false;
             if (W6Magic.ALCH_ALL && !W6Magic.alchHourOk(now, (long) alch * n)) { W6Magic.alchCapped++; System.out.println("[Magic] alch " + bot.getUsername() + " capped: the fleet hour holds " + W6Magic.alchHourGp + " of " + W6Magic.ALCH_HOUR + " gp minted"); return false; } // W6 Magic: checked before the day's allowance is booked
-            if (!Ledger.CLERK_FIX2 && !Ledger.alchRoom((long) (alch - cost) * n)) return false;
+            if (!W52Coin.ALCH_CAP) if (w60 == null) if (!Ledger.CLERK_FIX2 && !Ledger.alchRoom((long) (alch - cost) * n)) return false; // w52 + w60 (-Dbots.coin.alchCap): flag on, booked as alch x n in W52Coin.alchBuy below; w60 on: the day booked on gross below
             Item wep = null; try { wep = bot.getEquipment().get(3); } catch (Throwable ignored) { }
             boolean fireStaff = wep != null && (wep.getId() == 1387 || wep.getId() == 1393 || wep.getId() == 1401 || wep.getId() == 3053 || wep.getId() == 3054);
             if (!fireStaff) { if (MarketBrain.stockOf(554) < 5 * n + 50 || Ledger.Wallet.coins(bot) < (long) (cost + 5 * MarketBrain.value(554)) * n) return false; }
             if (Ledger.CLERK_FIX2) { // econ3 M3: all three checked first, the allowance booked last, so a refusal costs nothing
                 if (!Ledger.alchReady(n, MarketBrain.stockOf(bow), MarketBrain.stockOf(561), MarketBrain.stockOf(554), fireStaff, Ledger.Wallet.coins(bot), Ledger.price(bow), Ledger.price(561), Ledger.price(554))) return false;
-                if (!Ledger.alchRoom((long) (alch - cost) * n)) return false;
+                if (!W52Coin.ALCH_CAP && w60 == null && !Ledger.alchRoom((long) (alch - cost) * n)) return false; // w52 + w60: flag on, booked in W52Coin.alchBuy
             }
-            if (Ledger.consume(bot, bow, n, "alch") < n) return false;
-            if (Ledger.consume(bot, 561, n, "alch") < n) return false;
-            if (!fireStaff && Ledger.consume(bot, 554, 5 * n, "alch") < 5 * n) return false; // five fire runes a cast without a fire staff
-            Ledger.Wallet.give(bot, (long) alch * n);
-            if (W6Magic.ALCH_ALL) { W6Magic.alchBook((long) alch * n, (long) (alch - cost) * n, n); try { bot.getSkills().addExperience(Skills.MAGIC, W6Magic.ALCH_XP * n, true); } catch (Throwable ignored) { } System.out.println("[Magic] alch " + bot.getUsername() + (routine ? " (routine)" : " (break)") + " minted " + ((long) alch * n) + " gp, fleet hour " + W6Magic.alchHourGp + "/" + W6Magic.ALCH_HOUR + ", day " + Ledger.alchedToday + "/" + Ledger.ALCH_DAILY_CAP); } // W6 Magic: the fleet caps logged with each alch
+            if (w60 != null && !W52Coin.ALCH_CAP && !W60Fire.dayBook(bot, (long) alch * n)) return false; // w60 (t87rc: !W52Coin.ALCH_CAP, w52's alchBuy books alch x n itself): the day cap on gross minted coins (alch - cost is negative under the player rule)
+            if (W52Coin.ALCH_CAP && !W52Coin.alchBuy(bot, bow, n, fireStaff, (long) alch * n)) return false; // w52 (-Dbots.coin.alchCap): alch x n booked, all inputs taken or all supplied back
+            if (!W52Coin.ALCH_CAP && Ledger.consume(bot, bow, n, "alch") < n) return false;
+            if (!W52Coin.ALCH_CAP && Ledger.consume(bot, 561, n, "alch") < n) return false;
+            if (!W52Coin.ALCH_CAP && !fireStaff && Ledger.consume(bot, 554, 5 * n, "alch") < 5 * n) return false; // five fire runes a cast without a fire staff
+            if (!W50Look.ALCH_PACE) Ledger.Wallet.give(bot, (long) alch * n); // w50 (-Dbots.magic.alchPace): flag on, paid cast by cast below
+            if (W6Magic.ALCH_ALL) { W6Magic.alchBook((long) alch * n, (long) (alch - cost) * n, n); if (!W50Look.ALCH_PACE) try { bot.getSkills().addExperience(Skills.MAGIC, W6Magic.ALCH_XP * n, true); } catch (Throwable ignored) { } System.out.println("[Magic] alch " + bot.getUsername() + (routine ? " (routine)" : " (break)") + " minted " + ((long) alch * n) + " gp, fleet hour " + W6Magic.alchHourGp + "/" + W6Magic.ALCH_HOUR + ", day " + Ledger.alchedToday + "/" + Ledger.ALCH_DAILY_CAP); } // W6 Magic: the fleet caps logged with each alch
             try { Failures.econNote(bot, Failures.ALCH); } catch (Throwable ignored) { } // batch 19c §4.1
             final Player b2 = bot;
-            GameWorld.getPulser().submit(new core.game.system.task.Pulse(2) { int i; @Override public boolean pulse() { try { b2.getAnimator().animate(new core.game.world.update.flag.context.Animation(713)); b2.graphics(new core.game.world.update.flag.context.Graphics(113, 96)); } catch (Throwable ignored) { } return ++i >= n; } });
+            if (W50Look.ALCH_PACE) W50Look.alchPace(b2, n, alch, W6Magic.ALCH_ALL ? W6Magic.ALCH_XP : 0); // w50 (-Dbots.magic.alchPace): a cast every 5 ticks, coins and xp per cast
+            else GameWorld.getPulser().submit(new core.game.system.task.Pulse(2) { int i; @Override public boolean pulse() { try { b2.getAnimator().animate(new core.game.world.update.flag.context.Animation(713)); b2.graphics(new core.game.world.update.flag.context.Graphics(113, 96)); } catch (Throwable ignored) { } return ++i >= n; } });
             final int fbow = bow;
             BotChat.activity(bot, () -> "alching " + MarketBrain.name(fbow).toLowerCase(Locale.ROOT) + "s at the bank");
             if (RNG.nextInt(2) == 0) say(BotChat.pick("Alching " + MarketBrain.name(bow).toLowerCase(Locale.ROOT) + "s. Slow money, but money.", "Nats and bows. The 2009 way.", "High alch, high alch, high alch. Zzz.", "Cheaper than training Magic on chickens."));
@@ -3081,6 +3212,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         /** W5b stalls: a market stall job this bot may not take now (under combat 20, or the 3 seats are full). Only called with the flag on. */
         static boolean stallBlocked(Job j, int combat) {
             if (j.hunt != null || j.task.kind != AfkTasks.Kind.STALL) return false;
+            if (W43Thieve.ACTIVE && W43Thieve.stallFull(true, j.task.key, crowd(j.task))) return true; // w43-thieve review fix: the fur, silver and gem stalls keep their own seats for crews and errands too
             return combat < W5bSkills.STALL_MIN_COMBAT || !W5bSkills.stallSeat(stallCrowd(), W5bSkills.STALL_SEATS);
         }
 
@@ -3131,6 +3263,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         /** Monsters that killed bots in numbers on 2026-10-20 for reasons combat level doesn't cover. */
         boolean deadlyFor(HuntMap.Hunt h, int combat) {
             String n = h.name.toLowerCase(Locale.ROOT);
+            if (W47Slayer.ON && W47Hooks.kitHeld(bot, n)) n = "w47: kit held"; // w47-slayer: earmuffs in the pack or bank count, they go on at the trip's start
             if (n.contains("banshee") && !(bot.getEquipment().get(0) != null && bot.getEquipment().get(0).getId() == 4166)) return true; // needs earmuffs
             if ((n.contains("blamish") || n.contains("zogre") || n.contains("crawling hand")) && combat < 60) return true; // Mort Myre, Jiggig, the Slayer Tower
             if (AfkTasks.Runner.P91 && AfkTasks.Runner.p91Blocks(true, HuntMap.slayerNeed(h), AfkTasks.Runner.slayerLevel(bot))) { AfkTasks.Runner.p91Count(AfkTasks.Runner.P91_HUNT); return true; } // P91: every hit would be zeroed
@@ -3169,12 +3302,152 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             } catch (Throwable ignored) { }
             return weight;
         }
+        boolean w44Pending; int w44Count, w44Alt, w44Rung = -1; Job w44Want; // w44-fish (-Dbots.fish.ladder): a fishing turn is waiting; this bot's job choices; its ladder starts; the rung and row the last choice lifted (only touched under the flag)
+        /** w44-fish: is this started job the row the last choice lifted (a cook-chain variant of it counts). */
+        boolean w44Is(Job job) { return w44Want != null && job != null && job.hunt == null && job.task == w44Want.task && job.sharkRow == w44Want.sharkRow; }
+        /** w44-fish (-Dbots.fish.ladder): the fishing row to lift in this choice, or null. A bot that is not broke, in a crew or on an order turns to
+         *  fishing every EVERY-th choice (its own counter, no RNG); the turn waits while fishing jobs are at their share, and takes the best rung for
+         *  its level whose nearest spot it can reach and pay for (W44Fish.reach / cost), with a free seat and no blacklist. Called only with the flag on. */
+        Job w44Turn(boolean broke, long nowMs) {
+            if (broke || crew != null || errandFor != null || deliverTo != null) return null;
+            int every = SeedFire.has(bot, W44Fish.FLAG) ? 1 : W44Fish.EVERY;
+            if (!w44Pending && W44Fish.turnDue(++w44Count, every, W44Fish.offset(bot.getUsername(), every))) { w44Pending = true; W44Fish.turns++; }
+            if (!w44Pending) return null;
+            if (!W44Fish.under(W44Fish.fishPicks, W44Fish.picks, W44Fish.WANT_PCT)) { W44Fish.capped++; return null; }
+            int lvl = bot.getSkills().getStaticLevel(Skills.FISHING), top = W44Fish.topRung(lvl);
+            long coins = Ledger.Wallet.coins(bot); Location me = bot.getLocation(); boolean onKara = AfkTasks.Runner.karamja(me);
+            final AfkTasks.Task[] W44_TASKS = {AfkTasks.Task.NET, AfkTasks.Task.BAIT, AfkTasks.Task.LURE, AfkTasks.Task.HARPOON, AfkTasks.Task.CAGE, AfkTasks.Task.HARPOON, AfkTasks.Task.HARPOON}; // built here, not in a static: Brain's class init stays train-83's
+            boolean guildPoor = W7Places.FISH_GUILD && lvl >= W7Places.GUILD_LEVEL && coins < W44Fish.FAR_COINS; // the live guild rule moves a 68+ cage/harpoon start to the guild whatever the distance: only for a bot that can pay the teleport
+            Job[] rows = new Job[W44_TASKS.length]; boolean[] ok = new boolean[W44_TASKS.length];
+            for (int i = 0; i <= top && i < W44_TASKS.length; i++) {
+                boolean shark = i == W44Fish.RUNG_SHARK;
+                if (shark && !W5aSkills.SHARK || guildPoor && i >= W44Fish.RUNG_FAR) continue;
+                Job row = null; for (Job j : JOBS) if (j.hunt == null && j.chain == 0 && !j.rcRow && j.task == W44_TASKS[i] && j.sharkRow == shark) { row = j; break; }
+                AfkTasks.Spot[] sp = shark ? new AfkTasks.Spot[]{AfkTasks.CATH_BIGNET} : AfkTasks.SPOTS.get(W44_TASKS[i]);
+                if (row == null || sp == null || blacklist.getOrDefault(row.label(), 0L) > nowMs || (W5aSkills.SHARK ? crowdJob(row) : crowd(row.task)) + 1 > capacity(row)) continue;
+                AfkTasks.Spot near = null; for (AfkTasks.Spot x : sp) if (Gates.canEnter(bot, x.at) && (near == null || x.at.getDistance(me) < near.at.getDistance(me))) near = x; // the spot start() takes
+                if (near == null) continue;
+                boolean sea = AfkTasks.Runner.acrossSea(me, near.at);
+                int how = W44Fish.reach(near.at.getDistance(me), W44Fish.REACH, sea, sea ? (onKara ? QuestPiratesTreasure.CUSTOMS_AT : QuestPiratesTreasure.SEAMEN_AT).getDistance(me) : 0, AfkTasks.Runner.BOAT_NEAR, coins, W44Fish.FAR_COINS, i);
+                if (how == W44Fish.NO) continue;
+                int tool = W44Fish.TOOL[i], bait = W44Fish.BAIT[i];
+                boolean hasTool = bot.getInventory().getAmount(tool) + bot.getBank().getAmount(tool) > 0;
+                long cost = W44Fish.cost(i, hasTool, MarketBrain.value(tool), bait == 0 ? 0 : bot.getInventory().getAmount(bait) + bot.getBank().getAmount(bait), bait == 0 ? 0 : MarketBrain.value(bait), W44Fish.seaFares(how == W44Fish.BOAT, AfkTasks.Runner.BOAT_FARE, Math.max(100, Ledger.price(563) + 3L * Ledger.price(556)))); // review 2: the return leg at the sea-crossing teleport's own price (Ledger: a law and three airs, 100 gp at least)
+                if (!W44Fish.affords(coins, cost, W44Fish.RESERVE)) continue;
+                rows[i] = row; ok[i] = true;
+            }
+            int t = W44Fish.pickRung(true, lvl, ok, (w44Alt & 1) == 1);
+            if (t < 0) { W44Fish.noSpot++; return null; }
+            w44Rung = t;
+            return rows[t];
+        }
+        /** w44-fish (-Dbots.fish.ladder): a fishing job without its tool buys it in full (bot stock at the Exchange, else a shop at the 2009 price or the
+         *  guide price, whichever is higher; coins leave the game). Too poor: counted, and the old line below may still sell it at the guide price. Flag on only. */
+        void w44Tool(Player p, Job job) {
+            int id = job.task.tools[0], lvl = p.getSkills().getStaticLevel(Skills.FISHING); long coins = Ledger.Wallet.coins(p); String from = null;
+            if (nearGE(p) && MarketBrain.stockOf(id) > 5 && Ledger.consume(p, id, 1, "tool") == 1) from = "the Exchange";
+            else if (Ledger.Wallet.pay(p, W44Fish.toolPriceOf(id, MarketBrain.value(id)))) from = "a shop";
+            if (from == null) { W44Fish.toolPoor++; return; }
+            long paid = coins - Ledger.Wallet.coins(p);
+            packOrBank(p, new Item(id));
+            W44Fish.bought(paid);
+            System.out.println("[W44] tool " + p.getUsername() + " buys a " + MarketBrain.name(id).toLowerCase(Locale.ROOT) + " for " + paid + " gp at " + from + " (Fishing " + lvl + ")");
+        }
+        boolean w42Pending; int w42Count; AfkTasks.Task w42Want; // w42-wc (-Dbots.wc.ladder): a wood turn is waiting; this bot's job choices; the tree the last choice lifted (only touched under the flag)
+        int w16Count; AfkTasks.Task w16Want; // w72 (-Dbots.craft.spinJob.fix1 / -Dbots.craft.amulets.fix1): this bot's job choices; the job the last choice lifted (only touched under the flags)
+        /** w72: the job to lift in this choice, or null. Not broke-gated (wool and flax are free jobs); never in a crew, on an order or a delivery.
+         *  Wool for Crafting under 10 (spinJob.fix1), flax for Crafting 10..23 (amulets.fix1; spinJob chains it to the wheel). No RNG. */
+        AfkTasks.Task w16Turn() {
+            if (crew != null || errandFor != null || deliverTo != null) return null;
+            int lvl = bot.getSkills().getStaticLevel(Skills.CRAFTING), n = ++w16Count; String nm = bot.getUsername();
+            if (W16.SPIN_FIX1 && W16.woolTurn(true, lvl, n + W16.offset(nm, W16.WOOL_EVERY), W16.WOOL_EVERY, W16.inShare(nm, W16.WOOL_SHARE), MarketBrain.stockOf(W16.BALL_OF_WOOL), W16.woolCap(MarketBrain.target(W16.BALL_OF_WOOL), W16.WOOL_STOCK_X))) { W16.woolTurns++; return AfkTasks.Task.WOOL; }
+            if (W62Amulets.FIX1 && W62Amulets.flaxTurn(true, lvl, n + W16.offset(nm, W62Amulets.FLAX_EVERY), W62Amulets.FLAX_EVERY, W16.inShare(nm, W62Amulets.FLAX_SHARE))) { W62Amulets.flaxTurns++; return AfkTasks.Task.FLAX; }
+            return null;
+        }
+        /** w42-wc (-Dbots.wc.ladder): the tree to lift in this choice, or null. A bot that is not broke, in a crew or on an order turns to wood every
+         *  EVERY-th choice (its own counter, no RNG); the turn waits while log jobs are at their share, and takes the best tree for its level that has
+         *  a spot within reach, a free seat and no blacklist. Called only with the flag on. */
+        AfkTasks.Task w42Turn(boolean broke, long nowMs) {
+            if (broke || crew != null || errandFor != null || deliverTo != null) return null;
+            int every = SeedFire.has(bot, W42Wc.FLAG) ? 1 : W42Wc.EVERY;
+            if (!w42Pending && W42Wc.turnDue(++w42Count, every, W42Wc.offset(bot.getUsername(), every))) { w42Pending = true; W42Wc.turns++; }
+            if (!w42Pending) return null;
+            if (!W42Wc.under(W42Wc.treePicks, W42Wc.picks, W42Wc.WANT_PCT)) { W42Wc.capped++; return null; }
+            int lvl = bot.getSkills().getStaticLevel(Skills.WOODCUTTING), top = W42Wc.topTier(lvl);
+            final AfkTasks.Task[] W42_TASKS = {AfkTasks.Task.TREE, AfkTasks.Task.OAK, AfkTasks.Task.WILLOW, AfkTasks.Task.MAPLE, AfkTasks.Task.YEW}; // built here, not in a static: Brain's class init stays train-81's (it never touched AfkTasks)
+            boolean[] ok = new boolean[W42_TASKS.length];
+            for (int i = 0; i <= top && i < W42_TASKS.length; i++) {
+                Job row = null; for (Job j : JOBS) if (j.hunt == null && j.chain == 0 && !j.rcRow && j.task == W42_TASKS[i]) { row = j; break; }
+                AfkTasks.Spot[] sp = AfkTasks.SPOTS.get(W42_TASKS[i]);
+                if (row == null || sp == null || blacklist.getOrDefault(row.label(), 0L) > nowMs || crowd(W42_TASKS[i]) + 1 > capacity(row)) continue;
+                for (AfkTasks.Spot x : sp) if (x.at.getDistance(bot.getLocation()) <= W42Wc.REACH && Gates.canEnter(bot, x.at)) { ok[i] = true; break; }
+            }
+            int t = W42Wc.pickTier(true, lvl, ok);
+            if (t < 0) { W42Wc.noSpot++; return null; }
+            return W42_TASKS[t];
+        }
+        /** w42-wc (-Dbots.wc.ladder): before a tree job a bot that owns an axe buys the best one its level uses and its purse affords (bot stock at the
+         *  Exchange, else a shop at the 2009 price or the guide price, whichever is higher; coins leave the game), and carries its best usable axe.
+         *  Nothing is made from nothing: every axe is paid in full; the old one goes to the bank. Called only with the flag on. */
+        void w42Axe(Player p) {
+            int owned = -1;
+            for (int id : AfkTasks.AXES) if (p.getInventory().getAmount(id) + p.getBank().getAmount(id) + p.getEquipment().getAmount(id) > 0) owned = Math.max(owned, W42Wc.axeTier(id));
+            if (owned < 0) return; // no axe at all: the base path buys the first one
+            int lvl = p.getSkills().getStaticLevel(Skills.WOODCUTTING);
+            int[] guide = new int[W42Wc.AXE.length]; for (int i = 0; i < guide.length; i++) guide[i] = MarketBrain.value(W42Wc.AXE[i]);
+            long coins = Ledger.Wallet.coins(p);
+            int t = W42Wc.axeToBuy(true, owned, lvl, coins, guide, W42Wc.RESERVE);
+            if (t >= 0) {
+                int id = W42Wc.AXE[t]; String from = null;
+                if (nearGE(p) && MarketBrain.stockOf(id) > 5 && W42Wc.keeps(coins, Ledger.price(id), W42Wc.RESERVE) && Ledger.consume(p, id, 1, "tool") == 1) from = "the Exchange";
+                else if (Ledger.Wallet.pay(p, W42Wc.price(t, guide[t]))) from = "a shop";
+                if (from != null) {
+                    long paid = coins - Ledger.Wallet.coins(p);
+                    packOrBank(p, new Item(id));
+                    W42Wc.bought(paid);
+                    System.out.println("[W42] axe " + p.getUsername() + " buys a " + MarketBrain.name(id).toLowerCase(Locale.ROOT) + " for " + paid + " gp at " + from + " (Woodcutting " + lvl + ", had tier " + owned + ")");
+                }
+            } else if (W42Wc.bestUsable(lvl) > owned) W42Wc.axePoor++;
+            int inPack = -1, inBank = -1; // carry the best usable axe it owns; the others in the pack go to the bank
+            for (int i = 0; i < W42Wc.AXE.length; i++) { if (W42Wc.AXE_LEVEL[i] > lvl) continue; if (p.getInventory().getAmount(W42Wc.AXE[i]) > 0) inPack = i; if (p.getBank().getAmount(W42Wc.AXE[i]) > 0) inBank = i; }
+            if (inBank > inPack && p.getInventory().freeSlots() > 0 && p.getBank().remove(new Item(W42Wc.AXE[inBank], 1))) { if (p.getInventory().add(new Item(W42Wc.AXE[inBank], 1))) { inPack = inBank; W42Wc.axeSwaps++; } else p.getBank().add(new Item(W42Wc.AXE[inBank], 1)); }
+            if (inPack >= 0) for (int i = 0; i < inPack; i++) { int n = p.getInventory().getAmount(W42Wc.AXE[i]); if (n > 0 && p.getBank().add(new Item(W42Wc.AXE[i], n))) p.getInventory().remove(new Item(W42Wc.AXE[i], n)); }
+        }
+        boolean w43Pending; int w43Count; AfkTasks.Task w43Want; // w43-thieve (-Dbots.thieve.ladder): a stall turn is waiting; this bot's job choices; the stall the last choice lifted (only touched under the flag)
+        /** w43-thieve (-Dbots.thieve.ladder, with bots.thieve.stalls): the Ardougne stall to lift in this choice, or null. A bot with Thieving 5+ that is not broke, in a
+         *  crew or on an order turns to the stalls every EVERY-th choice (its own counter, no RNG); the turn waits while stall jobs are at their share, the market is out
+         *  of reach or full, and takes the best stall for its level that has a row, a free seat and no blacklist. Called only with the flags on. */
+        AfkTasks.Task w43Turn(boolean broke, int combat, long nowMs) {
+            if (broke || crew != null || errandFor != null || deliverTo != null) return null;
+            int lvl = bot.getSkills().getStaticLevel(Skills.THIEVING), top = W43Thieve.topTier(lvl);
+            if (top < 0) return null; // under Thieving 5: pickpocketing, as now
+            int every = SeedFire.has(bot, W43Thieve.FLAG) ? 1 : W43Thieve.EVERY;
+            if (!w43Pending && W43Thieve.turnDue(++w43Count, every, W43Thieve.offset(bot.getUsername(), every))) { w43Pending = true; W43Thieve.turns++; }
+            if (!w43Pending) return null;
+            if (!W43Thieve.under(W43Thieve.stallPicks, W43Thieve.picks, W43Thieve.WANT_PCT)) { W43Thieve.capped++; return null; }
+            if (combat < W5bSkills.STALL_MIN_COMBAT) { W43Thieve.lowCombat++; return null; }
+            final AfkTasks.Task[] W43_TASKS = {AfkTasks.Task.ST_BAKER, AfkTasks.Task.ST_SILK, AfkTasks.Task.ST_FUR, AfkTasks.Task.ST_SILVER, AfkTasks.Task.ST_GEM}; // built here, not in a static: Brain's class init stays train-83's
+            double dist = 1e9; AfkTasks.Spot[] sp = AfkTasks.SPOTS.get(W43_TASKS[0]); // the five stalls share the one market spot
+            if (sp != null) for (AfkTasks.Spot x : sp) if (Gates.canEnter(bot, x.at)) dist = Math.min(dist, x.at.getDistance(bot.getLocation()));
+            if (dist >= 1e9 || !W43Thieve.inReach(dist, Ledger.Wallet.coins(bot), W43Thieve.REACH, AfkTasks.Runner.TELEPORT_MIN, W43Thieve.TELE_COINS)) { W43Thieve.far++; return null; }
+            if (!W5bSkills.stallSeat(stallCrowd(), W5bSkills.STALL_SEATS)) { W43Thieve.noSeat++; return null; }
+            boolean[] ok = new boolean[W43_TASKS.length];
+            for (int i = 0; i <= top && i < W43_TASKS.length; i++) {
+                Job row = null; for (Job j : JOBS) if (j.hunt == null && j.chain == 0 && !j.rcRow && j.task == W43_TASKS[i]) { row = j; break; }
+                ok[i] = row != null && blacklist.getOrDefault(row.label(), 0L) <= nowMs && W43Thieve.seat(i, crowd(W43_TASKS[i]));
+            }
+            int t = W43Thieve.pickTier(true, lvl, ok);
+            if (t < 0) { W43Thieve.noSeat++; return null; }
+            return W43_TASKS[t];
+        }
         Job chooseJob() { boolean f = false; try { f = Scenes.Crews.filter(this); } catch (Throwable ignored) { } return chooseJob(f); } // batch 28: a crew leader looks near home first
         Job chooseJob(boolean crewFilter) {
             String sh = Seed.hunt(bot, slaySt.had != null); // W0 A0: a scenario world sends every bot to its hunt (seed flags on only)
             String sj = Seed.job(bot); // W8 herbSupply: a scenario world sends every bot to one non-hunt job (seed flags on only)
             if (sj != null) for (Job j : JOBS) if (j.hunt == null && j.task != null && j.task.name().equals(sj)) return j;
-            if (sh != null) for (Job j : JOBS) if (j.hunt != null && j.hunt.name.equalsIgnoreCase(sh) && Gates.canEnter(bot, j.hunt.spot)) return j;
+            String w40j = SeedFire.job(bot); // w40-smith: a bot picked by a -Dsmartbots.seed.fire recipe that holds a job (farm worlds only; null with the flag unset)
+            if (w40j != null) for (Job j : JOBS) if (j.hunt == null && j.task != null && j.task.name().equals(w40j)) { Job c = null; if (Batch29.on(Batch29.CHAINS)) try { c = Batch29.Chains.variant(j); if (c != null && !Batch29.Chains.fits(this, c)) c = null; } catch (Throwable ignored) { c = null; } return c != null ? c : j; }
+            if (sh != null) for (Job j : JOBS) if (j.hunt != null && j.hunt.name.equalsIgnoreCase(sh) && Gates.canEnter(bot, j.hunt.spot) && !(Seed.ON && W127DeadSpot.seedSkip(this, bot, j))) return j; // w127 (seed worlds only): the seeded spot is planned (its no-route line in both arms) and skipped once dropped (-Dbots.jobs.dropNoRoute)
             String th = System.getProperty("smartbots.testHunt"); // trials only: send rangers and mages to one monster
             if (th != null && styleOf(bot) != MELEE) for (Job j : JOBS) if (j.hunt != null && j.hunt.name.equalsIgnoreCase(th) && Gates.canEnter(bot, j.hunt.spot)) { if (bot.getLocation().getDistance(j.hunt.spot) > 20) Bob.tele(bot).getProperties().setTeleportLocation(j.hunt.spot); return j; }
             List<String> dbg = new ArrayList<>();
@@ -3184,7 +3457,11 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             int combat = effectiveCombat();
             long nowMs = System.currentTimeMillis();
             boolean broke = broke();
+            AfkTasks.Task w42T = null; if (W42Wc.ON) { w42Want = null; w42T = w42Turn(broke, nowMs); w42Want = w42T; } // w42-wc (-Dbots.wc.ladder): this choice's ladder tree (no RNG; null with the flag off)
+            AfkTasks.Task w16T = null; if (W16.SPIN_FIX1 || W62Amulets.FIX1) { w16Want = null; w16T = w16Turn(); w16Want = w16T; } // w72 (-Dbots.craft.spinJob.fix1 / -Dbots.craft.amulets.fix1): this choice's wool or flax turn (no RNG; null with the flags off)
+            Job w44J = null; if (W44Fish.ON) { w44Want = null; w44J = w44Turn(broke, nowMs); w44Want = w44J; } // w44-fish (-Dbots.fish.ladder): this choice's ladder row (no RNG; null with the flag off)
             boolean brokeFree = BROKE_JOB && broke; Job bestFree = null; double bestFreeScore = 0; // P40 B4
+            AfkTasks.Task w43T = null; if (W43Thieve.ACTIVE) { w43Want = null; w43T = w43Turn(broke, combat, nowMs); w43Want = w43T; } // w43-thieve (-Dbots.thieve.ladder): this choice's ladder stall (no RNG; null with the flag off)
             final BrokeSkip zs = brokeFree ? zeroSkip : null; final int zsTick = zs != null ? GameWorld.getTicks() : 0; Job zsJob = null; double zsScore = 0; boolean repZs = false; // W4 guards: the best free job inside its zero-yield cooldown
             Job zsFar = null; double zsFarScore = 0; // W9 guards2 (zeroSkip only): the best free job past the broke radius, for a cooldown with nothing free inside it
             Job slayJob = null; double slayDist = 1e9; // P54 v1.1 task trip: the nearest matching hunt past every gate
@@ -3203,12 +3480,20 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 if (W5aSkills.MINE_POWER && j.hunt == null && j.task == AfkTasks.Task.IRON && weight <= 0 && (weight = W5aSkills.powerWeight(true, true, weight, W5aSkills.ironGlut(MarketBrain.stockOf(W5aSkills.IRON_ORE), MarketBrain.target(W5aSkills.IRON_ORE)), bot.getSkills().getStaticLevel(Skills.MINING))) <= 0) W5aSkills.powerNoGlut++; // W5a (-Dbots.mine.power): iron in glut still trains an under-60 miner (drop mode)
                 if (W7cSkills.THIEVE_ARDY && j.hunt == null && W7cSkills.ardyKey(j.task.key)) weight = Math.max(weight, W7cSkills.ARDY_WEIGHT); // W7c (-Dbots.thieve.ardy): coins and most seeds carry no bounty: a floor weight, under the seats, the hour cap and jobShare's thieving damp
                 if ((W8Polish.WC_POWER || W8Polish.FISH_POWER) && j.hunt == null) { int w8k = W8Polish.powerKind(W8Polish.WC_POWER, W8Polish.FISH_POWER, j.task == AfkTasks.Task.WILLOW, j.task == AfkTasks.Task.LURE); if (w8k != 0) weight = W8Polish.powerWeight(true, weight, w8Glut(j.task), bot.getSkills().getStaticLevel(w8k == W8Polish.KIND_WC ? Skills.WOODCUTTING : Skills.FISHING), w8k == W8Polish.KIND_WC ? W8Polish.WC_POWER_MAX : W8Polish.FISH_POWER_MAX); } // W8 (-Dbots.wc.power / -Dbots.fish.power): willows / trout in glut still train a low-level gatherer (drop mode)
+                if (W43Thieve.ACTIVE && w43T != null && j.hunt == null && j.task == w43T) weight = W43Thieve.weight(true, weight, true); // w43-thieve (-Dbots.thieve.ladder): a stall turn lifts the best stall for the bot's level; every gate below still applies
+                if (W43Thieve.ACTIVE && j.hunt == null && W43Thieve.brokeRefused(true, broke, j.task.key)) { W43Thieve.brokeSkips++; continue; } // w43-thieve: the fur, silver and gem stalls are never a broke bot's shop-sale job (the rows exist only with the flag on)
+                if (W43Thieve.ACTIVE && j.hunt == null && W43Thieve.stallFull(true, j.task.key, crowd(j.task))) { W43Thieve.seatSkips++; continue; } // w43-thieve review fix: every pick of the fur, silver or gem stall keeps that stall's own seats (gem 1, silver 1, fur 2), not only a ladder turn
                 if ((W36Silent.MINE2 || W36Silent.FISH2 || W36Silent.WC2) && j.hunt == null) weight = w36Weight(j, weight, nowMs); // w36-silent2 (-Dbots.mine.guild2, -Dbots.fish.guild2, -Dbots.wc.share2): a floor weight for guild and log jobs the market does not want
+                if (W42Wc.ON && w42T != null && j.hunt == null && j.task == w42T) weight = W42Wc.weight(true, weight, true); // w42-wc (-Dbots.wc.ladder): a wood turn lifts the best tree for the bot's level; every gate below still applies
+                if (w16T != null && j.hunt == null && j.chain == 0 && j.task == w16T) weight = W16.lift(true, weight, true); // w72: a wool / flax turn lifts that job; every gate below still applies
+                if (W44Fish.ON && w44J != null && j == w44J) weight = W44Fish.weight(true, weight, true); // w44-fish (-Dbots.fish.ladder): a fishing turn lifts the best rung for the bot's level; every gate below still applies
                 boolean coinJob = j.hunt == null && j.task.kind == AfkTasks.Kind.THIEVE && j.task.products != null && j.task.products.length > 0 && j.task.products[0] == 995;
                 if (weight <= 0 && !(broke && coinJob) && !(Slayer.ON && Slayer.match(this, j))) continue; // coins are never "wanted" by the market, but a skint bot needs them; P54 v1.1: a slayer task hunt is wanted for the task (cows, bats drop only surplus)
                 if (j.hunt != null && j.hunt.name.toLowerCase(Locale.ROOT).contains("dragon") && !hasAntifire()) continue; // never without a shield
                 if (j.hunt != null && combat < 70 && poisonous(j.hunt.name)) continue; // S11: poison killed two bots on their first night; leave those to the strong
+                if (W56Follow.POISON_GATE && j.hunt != null && W56Follow.strongPoison(j.hunt.name) && W56Follow.poisonGate(bot.getUsername(), j.hunt.name, heldPots(AfkTasks.Runner.P_ANTI, AfkTasks.Runner.P_SANTI), MarketBrain.stockOf(175) + MarketBrain.stockOf(181), bot.getSkills().getStaticLevel(Skills.HITPOINTS), true)) continue; // w56 (-Dbots.fight.poisonGate): Tribesman deaths at combat 75-113; a poisonous hunt needs an antipoison held or in stock, or Hitpoints at the margin
                 if (j.hunt != null && deadlyFor(j.hunt, combat)) continue;
+                if (W69Gate.REACH && j.hunt != null && W69Gate.reachSkip(bot, j.hunt, j.label(), combat, home, true)) continue; // w69 (-Dbots.hunt.reachGate): rated at its real danger (Lev 24 fights as a Werewolf 88); a spot with no walk home needs the round trip's fares first
                 if (j.hunt != null && Resources.skipHunt(bot, j.hunt.spot)) continue; // P49: -Dhunt.skipUnreachable (pocket, Mort Myre south)
                 int spotDeaths = recentDeaths(j.label());
                 if (spotDeaths >= 2) continue; // two of us died there today: nobody goes back for a day
@@ -3218,6 +3503,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                     if (combat < need) continue;
                 }
                 if (blacklist.getOrDefault(j.label(), 0L) > nowMs) continue; // a spot that killed us recently
+                if (W50Look.SPOT_COOLDOWN && W50Look.spotCooled(bot, j.hunt != null ? j.hunt.spot : nearestSpot(j), nowMs)) continue; // w50 (-Dbots.watchdog.spotCooldown): gave up idle there lately
                 if (!stuckLegs.isEmpty() && stuckLegs.getOrDefault(legKey(j.label(), bot.getLocation()), 0L) > nowMs) continue; // batch 26 fix 2: stuck on the way there from here lately
                 if (j.hunt != null && (P87Fight.resting(this) || P87Fight.closedByFood(this, j.hunt, combat))) continue; // P87 (flags off: false)
                 if (j.hunt != null && MORY_FOOD_MIN > 0 && Preflight.ON && Preflight.morytania(j.hunt.spot) && foodFor(j.hunt) < MORY_FOOD_MIN) continue; // batch 22-1: food check before (re-)entering Morytania; the shop trip of another job fills the bank first
@@ -3247,6 +3533,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 if (dist > AfkTasks.Runner.TELEPORT_MIN && coinsNow < 5_000) continue; // under 5k the runner walks (start() sets walker), and a 320-tile walk is where bots get stuck
                 int busy = j.hunt != null ? crowdHunt(j.hunt) : W5aSkills.SHARK ? crowdJob(j) : crowd(j.task);
                 int party = crew != null && crew.leader == this ? crew.members.size() : 1;
+                if (W85Drops.ON && j.hunt != null && W85Drops.skipHunt(j.hunt, party)) continue; // w85 (-Dbots.hunt.d3Batch1): D3 spots hold 4 bots fleet-wide and stop at 20k gp/h of D3 supply
                 if (W5bSkills.STALLS && j.hunt == null && j.task.kind == AfkTasks.Kind.STALL) { // W5b (-Dbots.thieve.stalls): 3 seats for the whole Ardougne market, and combat 20+ (the guards hit back)
                     if (combat < W5bSkills.STALL_MIN_COMBAT) { W5bSkills.stallLowCombat++; continue; }
                     if (!W5bSkills.stallSeat(stallCrowd(), W5bSkills.STALL_SEATS)) { W5bSkills.stallFull++; continue; }
@@ -3286,6 +3573,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                     int shortOf = 0; for (int id : j.products()) shortOf = Math.max(shortOf, Artisans.SHORT.getOrDefault(id, 0));
                     if (shortOf > 0) score *= 1 + 0.25 * Math.min(4, shortOf); // the smiths are waiting on this
                 }
+                if (W50Look.LEVEL_FLOOR && j.hunt != null) score *= W50Look.levelFloor(j.hunt.npcLevel, combat, broke, errand() || crew != null && crew.leader != this); // w50 (-Dbots.jobLevelFloor): a veteran leaves the chickens to new players
                 double shareSc = score; // w4-jobshare: the score before the thieving damp
                 if (W3Skills.SHARE_ON && j.hunt == null && j.task.kind == AfkTasks.Kind.THIEVE) { w3Shares(); double tf = W3Skills.thieveFactor(true, W3Skills.thieveNow, W3Skills.THIEVE_CAP); if (tf < 1 && W3Skills.brokeCoinKeep(W3Skills.BROKE_COINS, broke, coinJob)) { tf = 1; W3Skills.brokeKept++; } if (tf < 1) { score *= tf; W3Skills.thieveDamped++; } } // W3 fix 4: x0.1 while 15% of bots already pickpocket; W9 guards2 (-Dbots.jobShare.brokeCoins, default true): not a broke bot's coin job
                 if (farmPull) { Location fl = j.hunt != null ? j.hunt.spot : nearestSpot(j); if (fl != null && Farming.nearestSite(fl) == farmSite) { score *= Farming.PULL; pulledJ = pulledJ == null ? new java.util.HashSet<>() : pulledJ; pulledJ.add(j); } } // C8 pull home: a due CHECK favours jobs in the farm's city, so the trip ends at a bank near it (farmDue stays 0 with the flag off)
@@ -3305,6 +3593,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 if (score > bestScore) { bestScore = score; best = pickJ; }
                 if (W3Skills.SHARE_ON) { if (shareSc > shareRawScore) { shareRawScore = shareSc; shareRaw = j; } if (brokeFree && shareSc > shareRawFreeScore && freeJob(j, dist)) { shareRawFreeScore = shareSc; shareRawFree = j; } } // w4-jobshare: what it would pick undamped
             }
+            if (W50Look.LEVEL_FLOOR) W50Look.floorDone(bot, combat, best == null ? "nothing" : best.label()); // w50
             if (repJ != null && Brain2.keepRepeat(Brain2.ON, broke, repMoney, repDist, nearMoney)) { // brain2 rule 2: a broke bot's last job, when it is its nearest money job, competes at its full score (the x0.5 undone; jitter kept)
                 double full = Brain2.fullScore(repScore); Job pk = repJ; Brain2.repeatKept++;
                 if (repFree && full > bestFreeScore) { bestFreeScore = full; bestFree = repJ; }
@@ -3418,6 +3707,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
 
         /** A ranger's or mage's kit: {slot, item}. Metal armour on those slots is swapped out like a player would. */
         List<int[]> styleKit(int st) {
+            if (W45Ranged.ON && st == RANGED && w45On()) return new ArrayList<>(); // w45-ranged (-Dbots.ranged.ladder): the ladder buys a ranger's bow and armour at the trip start (w45Step)
             int r = bot.getSkills().getStaticLevel(Skills.RANGE), d = bot.getSkills().getStaticLevel(Skills.DEFENCE);
             List<int[]> kit = new ArrayList<>();
             if (st == RANGED) {
@@ -3776,7 +4066,9 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             if (j.hunt != null) {
                 if (j.hunt.name.toLowerCase(Locale.ROOT).contains("dragon") && !hasAntifire()) return false;
                 if (combat < 70 && poisonous(j.hunt.name)) return false;
+                if (W56Follow.POISON_GATE && W56Follow.strongPoison(j.hunt.name) && W56Follow.poisonGate(bot.getUsername(), j.hunt.name, heldPots(AfkTasks.Runner.P_ANTI, AfkTasks.Runner.P_SANTI), MarketBrain.stockOf(175) + MarketBrain.stockOf(181), bot.getSkills().getStaticLevel(Skills.HITPOINTS), false)) return false; // w56 (-Dbots.fight.poisonGate): the same gate, not counted here
                 if (deadlyFor(j.hunt, combat)) return false;
+                if (W69Gate.REACH && W69Gate.reachSkip(bot, j.hunt, j.label(), combat, home, false)) return false; // w69 (-Dbots.hunt.reachGate): a crew follower too, not counted
                 if (magicUser(j.hunt.name) && combat < j.hunt.npcLevel * 2 + 10) return false;
                 if (j.hunt.npcLevel >= 80 && (bot.getSkills().getStaticLevel(Skills.PRAYER) < 43 || !hasAntifire())) return false;
                 if (W6Slayer.ON && W6Slayer.closed(this, j.hunt, combat) != null) return false; // W6: crews too
@@ -3877,7 +4169,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 n = afford; total = (long) unit * n; if (!Ledger.Wallet.pay(a, total)) { endDelivery(false); return; }
             }
             bot.getBank().remove(new Item(deliverId, n));
-            a.getBank().add(new Item(deliverId, n));
+            if (W51Coin.ADD_FAIL) W51Coin.place(a, deliverId, n, "delivery"); else a.getBank().add(new Item(deliverId, n));
             Ledger.Wallet.give(bot, total);
             Deals.meetsToday++;
             String what = MarketBrain.name(deliverId).toLowerCase(Locale.ROOT);
@@ -3903,6 +4195,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         }
 
         void millTick(long now) {
+            if (W54Fix.CON_FEE && now - millStart > (FAST ? 240_000 : 12 * 60_000)) W54Fix.feeUnpaid(bot.getUsername(), "gave up the walk"); // w54 F15c (-Dbots.con.feeFix): an unpaid booked sawmill fee goes back to the construction ladder hour
             if (now - millStart > (FAST ? 240_000 : 12 * 60_000)) { System.out.println("[SmartAdv] " + bot.getUsername() + " gave up the plank run (stuck at " + bot.getLocation() + ")"); mill = 0; BotChat.clearActivity(bot); return; }
             switch (mill) {
                 case MILL_WALK:
@@ -3912,12 +4205,14 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                     int[] m = null; for (int[] x : MILL) if (x[0] == millLog) m = x;
                     if (m == null && W7cSkills.PLANK_TYPES && millLog == W7cSkills.PLAIN_LOG) m = W7cSkills.PLAIN_ROW; // W7c: the plain plank run (100 gp a plank)
                     int n = Math.min(millCount, bot.getBank().getAmount(millLog));
+                    if (W54Fix.CON_FEE && m == null) W54Fix.feeUnpaid(bot.getUsername(), "no mill row"); // w54 F15c
                     if (m == null) { mill = 0; BotChat.clearActivity(bot); return; } // s4b L5: a log the mill does not saw ends the run
                     long fee = (long) m[2] * n;
-                    if (n <= 0 || !Ledger.Wallet.pay(bot, fee)) { if (n > 0) try { Failures.Econ.fee(bot, "sawmill", fee); } catch (Throwable ignored) { } mill = 0; BotChat.clearActivity(bot); return; } // batch 19c §4.7 (n > 0: the pay was tried and refused)
+                    if (n <= 0 || !Ledger.Wallet.pay(bot, fee)) { if (W54Fix.CON_FEE) W54Fix.feeUnpaid(bot.getUsername(), n <= 0 ? "no logs" : "fee refused"); if (n > 0) try { Failures.Econ.fee(bot, "sawmill", fee); } catch (Throwable ignored) { } mill = 0; BotChat.clearActivity(bot); return; } // batch 19c §4.7 (n > 0: the pay was tried and refused)
                     bot.getBank().remove(new Item(millLog, n));
-                    bot.getBank().add(new Item(millPlank, n));
+                    if (W51Coin.ADD_FAIL) W51Coin.place(bot, millPlank, n, "sawmill"); else bot.getBank().add(new Item(millPlank, n)); // w51 follow-up (-Dbots.coin.addFail): paid planks never dropped
                     FEES_PAID += fee; millCount = n;
+                    if (W54Fix.CON_FEE) W54Fix.feePaid(bot.getUsername(), fee); // w54 F15c: paid; a smaller fee than booked gives the rest back
                     try { for (core.game.node.entity.npc.NPC npc : RegionManager.getLocalNpcs(bot, 6)) if (npc.getName() != null && npc.getName().toLowerCase(Locale.ROOT).contains("sawmill")) { bot.face(npc); break; } } catch (Throwable ignored) { }
                     System.out.println("[SmartAdv] " + bot.getUsername() + " paid the sawmill " + fee + " gp for " + n + " x " + MarketBrain.name(millPlank).toLowerCase(Locale.ROOT) + " (coins destroyed)");
                     if (RNG.nextInt(2) == 0) say(BotChat.pick("Daylight robbery, " + String.format("%,d", fee) + " gp for planks.", "Cheers. Pricey, but you can't argue with the operator.", "That's the planks sorted."));
@@ -3939,7 +4234,9 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                     final int w7Nails = W7cSkills.nailsPer(W7cSkills.PLANK_TYPES, millPlank); // W7c (-Dbots.plankTypes): 0 with the flag off and for oak and better
                     if (W7cSkills.PLANK_TYPES) build = W7cHooks.useNails(bot, millPlank, build); // plain planks take a nail each; a plank without one stays in the bank
                     if (W13c.CON_HOTSPOT) try { build -= W13c.hotspot(bot, millPlank, build, W7cSkills.PLANK_TYPES); } catch (Throwable t) { System.out.println("[W13c] hotspot for " + bot.getUsername() + ": " + t); } // W13 lane C (-Dbots.con.hotspot): one real hotspot in its house, its planks out of build (no RNG; flag off: not called)
-                    if (build > 0) { bot.getBank().remove(new Item(millPlank, Math.min(build, bot.getBank().getAmount(millPlank)))); bot.getInventory().remove(new Item(millPlank, bot.getInventory().getAmount(millPlank))); PLANKS_BUILT += build; }
+                    if (W46Con.ON) try { build -= W46Hooks.furnish(bot, millPlank, build); } catch (Throwable t) { System.out.println("[W46] furnish for " + bot.getUsername() + ": " + t); } // w46-con (-Dbots.con.ladder): furniture built and removed in its house by level, its planks out of build (no RNG; flag off: not called)
+                    if (W51Coin.ADD_FAIL) { if (build > 0) { W51Coin.millUse(bot, millPlank, build); PLANKS_BUILT += build; } } // w51 follow-up: only the planks used leave
+                    else if (build > 0) { bot.getBank().remove(new Item(millPlank, Math.min(build, bot.getBank().getAmount(millPlank)))); bot.getInventory().remove(new Item(millPlank, bot.getInventory().getAmount(millPlank))); PLANKS_BUILT += build; }
                     if (sell > 0 && bot.getBank().remove(new Item(millPlank, sell))) { Ledger.supply(bot, millPlank, sell); PLANKS_SOLD += sell; }
                     try { bot.getSkills().addExperience(Skills.CONSTRUCTION, build * W7cSkills.plankXp(W7cSkills.PLANK_TYPES, millPlank), true); } catch (Throwable ignored) { }
                     System.out.println("[SmartAdv] " + bot.getUsername() + " built with " + build + " x " + MarketBrain.name(millPlank).toLowerCase(Locale.ROOT) + (sell > 0 ? ", sold " + sell + " spare as notes" : "") + (W7cSkills.PLANK_TYPES ? W7cSkills.builtNote(millPlank, build, build * w7Nails, bot.getSkills().getStaticLevel(Skills.CONSTRUCTION)) : ""));
@@ -4034,6 +4331,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             System.out.println("[Prayer] " + bot.getUsername() + (gaveUp ? " gave up, " : " ") + "buried " + buried + " x " + MarketBrain.name(boneId).toLowerCase(Locale.ROOT)
                     + String.format(Locale.ROOT, " (+%.1f xp), prayer %d->%d, bought %d for %d gp", xp, bonePrayer0, bot.getSkills().getStaticLevel(Skills.PRAYER), boneBought, boneSpent)
                     + (gaveUp ? " at " + bot.getLocation() : ""));
+            if (W48Prayer.ON && w48At != 0 && w48At == boneStart) W48Hooks.done(this, bot, buried, xp, gaveUp); // w48-prayer (-Dbots.prayer.ladder): the fire line of a run the ladder started (flag off: the field stays 0)
             bone = 0; BotChat.clearActivity(bot);
         }
 
@@ -4273,6 +4571,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             if (!Farming.ON || !bot.isArtificial()) return false;
             if (busy()) return Farming.skip(Farming.R_BUSY, now);
             if (bot.inCombat()) return Farming.skip(Farming.R_COMBAT, now);
+            if (W61Trees.FIX && W9Trees.RUN && !(farmDue != 0 && now >= farmDue)) { if (W61Hooks.traced(this, now)) return true; } else // w61 (-Dbots.farming.trees2fire.fix1): the same tree step, each link logged for a seed owner
             if (W9Trees.RUN && !(farmDue != 0 && now >= farmDue) && planTreeRun(now)) return true; // w9 trees (-Dbots.farming.trees.run): a tree CHECK or PLANT first unless allotment crops are due; off = never called
             final boolean check = farmDue != 0 && now >= farmDue;
             final boolean test = Farming.TEST && !farmTested;
@@ -4287,7 +4586,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             int overdue = -1; // tiles walked for an overdue CHECK from another city, -1 when not one
             if (check && Farming.nearestSite(bot.getLocation()) != farmSite) { // review S1: a CHECK from another city waits for a trip end near the farm...
                 Location fa = Farming.SITES[farmSite].anchor, me = bot.getLocation();
-                if (now - farmDue < Farming.OVERDUE_MS || fa.getZ() != me.getZ() || fa.getDistance(me) > Farming.OVERDUE_R || (me.getX() < 2880) != (fa.getX() < 2880)) return Farming.skip(Farming.R_FAR, now); // farm47 Fable: never cross White Wolf Mountain for a check
+                if (now - farmDue < Farming.OVERDUE_MS || fa.getZ() != me.getZ() || fa.getDistance(me) > Farming.OVERDUE_R || (me.getX() < 2880) != (fa.getX() < 2880)) return Farming.skip(Farming.R_FAR, now); // farm47 review: never cross White Wolf Mountain for a check
                 overdue = (int) fa.getDistance(me); // ...unless it is 20+ min overdue and the farm is in walking range (S1's 3-failed-checks rule still applies)
             }
             final int site = check ? farmSite : Farming.nearestSite(bot.getLocation());
@@ -4873,14 +5172,14 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             } else {
                 final boolean treeLvl = lvl >= W8Polish.TREE_ROWS[0][0], fruitLvl = lvl >= W8Polish.FRUIT_ROWS[0][0];
                 if (!treeLvl && !fruitLvl) { treeNext = now + W9Trees.RUN_GAP_MS; return W9Trees.skip(W9Trees.R_LEVEL); }
-                site = W9Trees.chooseSite(me.getX(), me.getY(), me.getZ(), treeLvl, fruitLvl, W9Trees.PLANT_R);
+                site = W9Trees.chooseSite(me.getX(), me.getY(), me.getZ(), treeLvl, fruitLvl, W61Trees.FIX ? W61Hooks.plantR(this) : W9Trees.PLANT_R); // w61 fix1: a seed owner looks PLANT_R2 far
                 if (site < 0) return W9Trees.skip(W9Trees.R_FAR);
             }
             if (treeObj(site) == null) return W9Trees.skip(W9Trees.R_NO_SITE);
             final boolean fruitKind = W9Trees.fruit(site);
             if (bot.getInventory().freeSlots() < (check && fruitKind ? 8 : 5)) return W9Trees.skip(W9Trees.R_SLOTS);
             final String name = bot.getUsername();
-            if (!Farming.seat(name, k -> { Brain b = BRAINS.get(k); return b != null && (b.farm != 0 || b.farmDue != 0); }) && !check) return W9Trees.skip(W9Trees.R_CAP);
+            if (!Farming.seat(name, k -> { Brain b = BRAINS.get(k); return b != null && (b.farm != 0 || b.farmDue != 0); }) && !check && !(W61Trees.FIX && W61Hooks.extraSeat(this, name))) return W9Trees.skip(W9Trees.R_CAP); // w61 fix1: a seed owner's run may take an extra seat
             // prep at the bank: spade (dig and plant), rake (plant), the sapling, the farmer's payment (noted), all under the run's budget
             final long coins0 = Ledger.Wallet.coins(bot);
             final long[] left = {W9Trees.budget(coins0)};
@@ -4891,9 +5190,11 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             if (spade && !(check && fruitKind)) { // a fruit tree stays standing after a check: no sapling for it
                 why = W9Trees.R_SAPLING;
                 final boolean rake = check || farmGet(Farming.RAKE, 1, true, left, took); // a dug-out patch is already weeded
-                row = rake ? W8Polish.treePick(rows, lvl, seed -> treeSourced(rows, seed, left[0])) : -1;
+                row = rake ? W8Polish.treePick(rows, lvl, W61Trees.FIX ? seed -> treeSourced(rows, seed, left[0]) && W61Hooks.fits(this, rows, seed, now) : seed -> treeSourced(rows, seed, left[0])) : -1; // w61 fix1: the best row sourced AND fitting the shift
+                final long w61End = W61Trees.FIX && row >= 0 ? W61Hooks.stretch(this, rows[row], now) : 0; // w61 fix1: stretch the shift (at most STRETCH_MIN) so the check is kept
                 if (row >= 0 && !W9Trees.plantOk(FarmSave.ON, now, W8Polish.checkDue(now, rows[row][3]), shiftEnd) && !(W36Silent.TREES2 && !FarmSave.ON && W9Trees.plantOk(false, now, W36Silent.checkDue(true, false, now, rows[row][3]), shiftEnd))) { why = W9Trees.R_FIT; row = -1; }
                 if (row >= 0) sapling = treeSaplingGet(rows[row], left, took);
+                if (W61Trees.FIX && w61End != 0 && sapling <= 0) shiftEnd = w61End; // w61 fix1: no sapling after all, the shift goes back
                 if (sapling > 0) {
                     W8Polish.treePlans++;
                     if (W36Silent.TREES2 && !FarmSave.ON) W36Silent.shortDue++; // w36-silent2 (-Dbots.farming.trees2fire): planned on the in-shift check
@@ -5253,7 +5554,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 try { Watchdog.scenario(bot, "never_reached", "shop", shopFrom, shopAt, here, (shopDeadline == 0 ? "gave up: couldn't cross the sea" : "not there by the deadline, closest " + (shopBest == Double.MAX_VALUE ? "?" : String.valueOf((int) shopBest)) + " tiles, " + shopStalls + " stalls") + " (" + shopName + ")"); Watchdog.Daily.note("shop", String.valueOf(shopName)); } catch (Throwable ignored) { } // batch 18 item2
                 // Kit, arrows and runes still get bought (from "another shop", coins leave the game) so a ranger or mage isn't left without.
                 for (int[] b : shopBuy) {
-                    boolean supply = b[0] == 556 || b[0] == 558 || b[0] == 562 || b[0] == 560; for (int a : ARROWS) if (a == b[0]) supply = true;
+                    boolean supply = b[0] == 556 || b[0] == 558 || b[0] == 562 || b[0] == 560 || W104StrikeBolt.ON && W41Magic.isRune(b[0]) || W41Magic.ON && W41Magic.isRune(b[0]); for (int a : ARROWS) if (a == b[0]) supply = true; // w104-strikebolt: its strike/bolt runes too
                     if (!armourTrip && !supply) continue;
                     long cost = (long) Math.max(1, MarketBrain.value(b[0])) * b[1];
                     if (!Ledger.Wallet.pay(bot, cost)) continue;
@@ -5354,6 +5655,8 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         void finishShop() {
             Player p = bot;
             if (W7cSkills.PLANK_TYPES && w7PlankTrip != 0 && W7cHooks.atExchange(this, bot, System.currentTimeMillis())) return; // w22 (-Dbots.plankTypes): the plain plank walk to the Exchange ends here (flag off: the field stays 0)
+            if (W46Con.ON && w46Trip != 0 && W46Hooks.atExchange(this, bot, System.currentTimeMillis())) return; // w46-con (-Dbots.con.ladder): the ladder's walk to the Exchange ends here (flag off: the field stays 0)
+            if (W48Prayer.ON && w48Trip != 0 && W48Hooks.atExchange(this, bot, System.currentTimeMillis())) return; // w48-prayer (-Dbots.prayer.ladder): the ladder's walk to the Exchange ends here (flag off: the field stays 0)
             if (exchangeTrip) { // at the Grand Exchange: buy the kit, arrows, runes and potions here, then on with the job
                 exchangeTrip = false;
                 Job j = pendingJob;
@@ -5419,6 +5722,8 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         boolean fightJob(Job job) { return job.hunt != null || job.task.kind == AfkTasks.Kind.FIGHT; }
 
         boolean exchangeChecked, exchangeTrip;
+        boolean w46Pending; int w46Count; long w46Next, w46Trip; // w46-con (-Dbots.con.ladder): a building turn is waiting; this bot's trip ends; no run before; deadline of its walk to the Exchange (only touched with the flag on)
+        boolean w48Pending; int w48Count; long w48Next, w48Trip, w48At; // w48-prayer (-Dbots.prayer.ladder): a prayer turn is waiting; this bot's trip ends; no run before; deadline of its walk to the Exchange (0 = none); start stamp of its ladder bone run (0 = none). All unused with the flag off
         long w7PlankTrip; // w22 (-Dbots.plankTypes): deadline of a walk to the Exchange for plain plank supplies, 0 = none
 
         /** Something on the Exchange worth the walk: kit it's missing, arrows/runes, prayer potions. */
@@ -5547,20 +5852,74 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             wearMeleeWeapon(); W8Polish.rangedBack++;
         }
 
+        // ---- w119 (-Dbots.magic.offTrip, default off; rules in W119OffTrip). Nothing below runs, and no field is written, with the flag off.
+        boolean w119On; int w119Trip = -1, w119Seen = -1, w119Fights, w119Weapon = -1, w119Lvl0; double w119Xp0;
+        /** A melee bot's off-trip: its every W119OffTrip.EVERY-th fight trip (default 3; purse >= PURSE, default 1,000), a basic staff and wind strikes through w6BasicStaff (the existing W6 pay path), autocast on. */
+        void w119OffTrip(HuntMap.Hunt h) {
+            if (w119On) { Item w = bot.getEquipment().get(3); if (w == null || w.getId() != W6Magic.BASIC_STAFF) { bot.getProperties().setAutocastSpell(null); } return; } // a re-entered start (after a shop walk): armed already
+            if (!W119OffTrip.offBot(bot.getUsername())) return;
+            if (trips != w119Seen) { w119Seen = trips; w119Fights++; } else return; // one count per fight trip
+            int m = bot.getSkills().getStaticLevel(Skills.MAGIC); long coins = Ledger.Wallet.coins(bot);
+            if (!W119OffTrip.offTrip(true, bot.getUsername(), w119Fights, m, h.npcLevel, coins)) return;
+            int[] s = W6Magic.WIND_STRIKE;
+            int heldCasts = Math.min(held(s[1]) / s[2], held(s[3]) / s[4]);
+            Item w0 = bot.getEquipment().get(3);
+            boolean owns = (w0 != null && w0.getId() == W6Magic.BASIC_STAFF) || ownsOne(W6Magic.BASIC_STAFF);
+            long castP = castCost(s);
+            long[] plan = W6Magic.basicPlan(coins, owns, MarketBrain.value(W6Magic.BASIC_STAFF), castP, heldCasts); // the same plan w6BasicStaff makes below
+            if (!W119OffTrip.enoughCasts(plan, heldCasts)) { W119OffTrip.NO_KIT.incrementAndGet(); return; }
+            if (!W119OffTrip.book(System.currentTimeMillis(), W119OffTrip.planCost(plan, castP))) return; // fleet hour cap (counted in book)
+            w119Weapon = w0 == null || w0.getId() == W6Magic.BASIC_STAFF ? -1 : w0.getId();
+            w6BasicStaff(); // the existing pay path: staff (Wallet.pay, refund if not placed), runes (Ledger.consume from bot stock, else Wallet.pay), wears the staff (the melee weapon to the bank)
+            Item w = bot.getEquipment().get(3);
+            for (int r : new int[]{s[1], s[3]}) { int n = bot.getBank().getAmount(r); if (n > 0 && bot.getBank().remove(new Item(r, n)) && !bot.getInventory().add(new Item(r, n))) bot.getBank().add(new Item(r, n)); }
+            boolean ready = w != null && w.getId() == W6Magic.BASIC_STAFF && bot.getInventory().getAmount(s[1]) >= s[2] && bot.getInventory().getAmount(s[3]) >= s[4];
+            if (!ready) { W119OffTrip.NO_KIT.incrementAndGet(); if (w == null || w.getId() == W6Magic.BASIC_STAFF) try { w119Restore(); } catch (Throwable ignored) { } return; }
+            bot.getProperties().setAutocastSpell((core.game.node.entity.combat.spell.CombatSpell) core.game.node.entity.player.link.SpellBookManager.SpellBook.MODERN.getSpell(s[0]));
+            try { bot.getEquipment().refresh(); } catch (Throwable ignored) { }
+            w119On = true; w119Trip = trips; w119Xp0 = bot.getSkills().getExperience(Skills.MAGIC); w119Lvl0 = m;
+            W119OffTrip.TRIPS.incrementAndGet();
+            System.out.println(W119OffTrip.tripLine(bot.getUsername(), m, plan[0], plan[1], heldCasts, h.npcLevel, HuntMap.label(h), Ledger.Wallet.coins(bot), W119OffTrip.planCost(plan, castP)));
+        }
+        /** The melee weapon it wore before the off-trip back on (from the bank), else the best scimitar it owns (wearMeleeWeapon). True = its own weapon. */
+        boolean w119Restore() {
+            bot.getProperties().setAutocastSpell(null);
+            Item w = bot.getEquipment().get(3);
+            if (w != null && w.getId() != W6Magic.BASIC_STAFF) return w.getId() == w119Weapon || w119Weapon < 0; // a melee weapon is on already (a kit upgrade or weaponByFoe swapped the staff)
+            if (w119Weapon > 0 && ownsOne(w119Weapon) && toPack(w119Weapon) && stowWeapon() && wear(bot, w119Weapon)) { try { bot.getEquipment().refresh(); } catch (Throwable ignored) { } return true; }
+            wearMeleeWeapon(); return false;
+        }
+        /** The trip start after an off-trip: the melee weapon back, leftover runes to the bank, one [OffTrip] back line (weapon + Magic xp of the off-trip). */
+        void w119Back() {
+            w119On = false;
+            boolean own = w119Restore();
+            for (int r : new int[]{W6Magic.WIND_STRIKE[1], W6Magic.WIND_STRIKE[3]}) { int n = bot.getInventory().getAmount(r); if (n > 0 && bot.getInventory().remove(new Item(r, n)) && !bot.getBank().add(new Item(r, n))) bot.getInventory().add(new Item(r, n)); }
+            int xp = (int) (bot.getSkills().getExperience(Skills.MAGIC) - w119Xp0);
+            W119OffTrip.BACKS.incrementAndGet(); if (own) W119OffTrip.BACK_OWN.incrementAndGet(); else W119OffTrip.BACK_FALLBACK.incrementAndGet(); W119OffTrip.MAG_XP.addAndGet(Math.max(0, xp));
+            Item w = bot.getEquipment().get(3);
+            System.out.println(W119OffTrip.backLine(bot.getUsername(), w == null ? -1 : w.getId(), w == null ? "nothing" : MarketBrain.name(w.getId()), own, xp, w119Lvl0, bot.getSkills().getStaticLevel(Skills.MAGIC)));
+        }
+
         /** W8 (-Dbots.magic.enchant): enchant unenchanted amulets out of bot stock; amulets and runes paid; the enchanted ones go on the Exchange as this bot's stock. */
         void w8Enchant() {
             int m = bot.getSkills().getStaticLevel(Skills.MAGIC);
             int L = W8Polish.ENCH.length; int[] stock = new int[L]; boolean[] glut = new boolean[L];
             for (int i = 0; i < L; i++) { stock[i] = MarketBrain.stockOf(W8Polish.ENCH[i][0]); glut[i] = MarketBrain.isSurplus(W8Polish.ENCH[i][1]); }
             int row = W8Polish.enchRow(m, stock, glut);
+            if (W60Fire.ENCH && row < 0) W60Fire.enchNoRow(bot, m, stock); // w60 (-Dbots.magic.enchant.fix1): one skip line per 10 min
             if (row < 0) return;
             int[] e = W8Polish.ENCH[row];
             long unit = (long) MarketBrain.chargePrice(e[0]) + MarketBrain.eitherPrice(W8Polish.COSMIC) + (long) MarketBrain.eitherPrice(e[3]) * e[4]; // w13d BUG-1: what consume (or the shop) really takes
+            W92EnchHeld.Plan hp = null; // w92 (-Dbots.magic.enchant.heldRunes): held runes and the staff's element priced 0, not bought
+            if (W92EnchHeld.ON) { Item wpn = bot.getEquipment().get(3); hp = W92EnchHeld.plan(MarketBrain.chargePrice(e[0]), MarketBrain.eitherPrice(W8Polish.COSMIC), MarketBrain.eitherPrice(e[3]), e[3], e[4], w92Held(W8Polish.COSMIC), w92Held(e[3]), W6Magic.staffRune(wpn == null ? -1 : wpn.getId())); unit = hp.unit; }
             long now = System.currentTimeMillis();
             int n = W8Polish.enchQty(stock[row], W8Polish.enchHourUsed(now), Ledger.Wallet.coins(bot), unit);
+            if (hp != null) { if (n <= 0 && W92EnchHeld.coinLimit(stock[row], W8Polish.enchHourUsed(now))) W92EnchHeld.enchCoinSkip++; n = hp.cap(n); }
+            if (W60Fire.ENCH && n <= 0) W60Fire.enchNoQty(bot, stock[row], W8Polish.enchHourUsed(now), Ledger.Wallet.coins(bot), unit); // w60: which limit closed it
             if (n <= 0) { W8Polish.enchCapped++; return; }
             int[][] runes = {{W8Polish.COSMIC, n}, {e[3], n * e[4]}};
             for (int[] rn : runes) { // the cast's runes are bought for it (the mage's own combat runes are left alone): bot stock (the runecrafter is paid), else a shop (coins leave the game)
+                if (hp != null && hp.free(rn[0], W8Polish.COSMIC, e[3])) continue; // w92: held or the staff's: not bought
                 int need = rn[1];
                 if (!w8Room(rn[0], need)) { W8Polish.noRoom++; W8Polish.enchCapped++; return; } // t63 fix 3: pay only with room in bank or pack
                 int got = MarketBrain.stockOf(rn[0]) >= need ? Ledger.consume(bot, rn[0], need, "runes") : 0;
@@ -5568,16 +5927,22 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 if (got <= 0) { W8Polish.enchCapped++; return; }
                 if (!w8Place(rn[0], got, paid, true, "enchant runes")) { W8Polish.enchCapped++; return; }
             }
-            for (int[] rn : runes) if (bot.getBank().getAmount(rn[0]) < rn[1]) { W8Polish.enchCapped++; return; } // the runes really are in the bank (a full bank refused them): no cast without them
+            for (int[] rn : runes) if (hp != null && hp.free(rn[0], W8Polish.COSMIC, e[3]) ? !(rn[0] == e[3] && hp.elemStaff) && w92Held(rn[0]) < rn[1] : bot.getBank().getAmount(rn[0]) < rn[1]) { W8Polish.enchCapped++; return; } // the runes really are in the bank (a full bank refused them): no cast without them; w92: held ones in bank + pack, the staff's element needs none
             int got = Ledger.consume(bot, e[0], n, "enchant"); // the amulets: the crafters who made them are paid
             if (got <= 0) { W8Polish.enchCapped++; return; }
-            for (int[] rn : runes) bot.getBank().remove(new Item(rn[0], rn[0] == W8Polish.COSMIC ? got : got * e[4])); // the runes are used up (what was bought for amulets the stock could not give stays in its bank)
+            for (int[] rn : runes) { int used = rn[0] == W8Polish.COSMIC ? got : got * e[4]; if (hp == null || !hp.free(rn[0], W8Polish.COSMIC, e[3])) bot.getBank().remove(new Item(rn[0], used)); else if (!(rn[0] == e[3] && hp.elemStaff)) w92Use(rn[0], used); } // the runes are used up (what was bought for amulets the stock could not give stays in its bank); w92: held ones from its bank then pack, the staff's element is not used up
+            if (hp != null) W92EnchHeld.done(hp, got);
             W8Polish.enchUse(got);
             Ledger.supply(bot, e[1], got); // on the Exchange as this bot's goods (it is paid when they sell)
             try { bot.getSkills().addExperience(Skills.MAGIC, got * e[5] / 10.0, true); } catch (Throwable ignored) { }
             W8Polish.enchRuns++; W8Polish.enchMade += got;
             System.out.println("[W8] enchant " + bot.getUsername() + " enchanted " + got + " x " + MarketBrain.name(e[0]) + " into " + MarketBrain.name(e[1]) + " (Magic " + m + ", " + W8Polish.enchHourUsed(now) + " of " + W8Polish.ENCH_HOUR + " this hour)");
         }
+
+        /** w92 (-Dbots.magic.enchant.heldRunes): the mage's own count of a rune, bank + pack. */
+        int w92Held(int rune) { int h = 0; try { h += bot.getBank().getAmount(rune); } catch (Throwable ignored) { } try { h += bot.getInventory().getAmount(rune); } catch (Throwable ignored) { } return h; }
+        /** w92: n of its own runes used up, bank first, then pack. */
+        void w92Use(int rune, int n) { int b = Math.min(n, bot.getBank().getAmount(rune)); if (b > 0) bot.getBank().remove(new Item(rune, b)); int p = n - b; if (p > 0) bot.getInventory().remove(new Item(rune, p)); }
 
         long w8KitSpent; // W8 (-Dbots.kitAboveRune): gp this bot spent on pieces above rune this server run
         /** W8 (-Dbots.kitAboveRune): at most one piece above rune per Exchange visit, out of bot stock only (the seller is paid). 1 = bought. */
@@ -5641,7 +6006,8 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
 
         /** Out of runes mid-trip: autocast off (F1: for the trip's spell). With F3 on, the runner ends the trip on its next tick. */
         void runesCheck() {
-            if (styleOf(bot) == MAGIC && bot.getProperties().getAutocastSpell() != null) { int[] s = style5() && tripSpell != null ? tripSpell : spell(); if (bot.getInventory().getAmount(s[1]) < s[2] || bot.getInventory().getAmount(s[3]) < s[4]) { bot.getProperties().setAutocastSpell(null); say(BotChat.pick("Out of runes. Staff it is.", "No runes left. Bonk mode.")); } }
+            if (W119OffTrip.ON && w119On && bot.getProperties().getAutocastSpell() != null) { Item w = bot.getEquipment().get(3); if (w == null || w.getId() != W6Magic.BASIC_STAFF || bot.getInventory().getAmount(W6Magic.WIND_STRIKE[1]) < 1 || bot.getInventory().getAmount(W6Magic.WIND_STRIKE[3]) < 1) bot.getProperties().setAutocastSpell(null); } // w119: out of runes (or the staff swapped) mid off-trip: no cast
+            if (styleOf(bot) == MAGIC && bot.getProperties().getAutocastSpell() != null) { int[] s = style5() && tripSpell != null ? tripSpell : spell(); if (bot.getInventory().getAmount(s[1]) < s[2] || bot.getInventory().getAmount(s[3]) < s[4] || s.length > 6 && bot.getInventory().getAmount(s[5]) < s[6]) { bot.getProperties().setAutocastSpell(null); say(BotChat.pick("Out of runes. Staff it is.", "No runes left. Bonk mode.")); } }
         }
 
         /** train-5 F1: a trip's supplies cost about a quarter of the coins over the 300 kept back. */
@@ -5658,11 +6024,13 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         }
 
         static final int[][] SPELL_TIERS = {{38, 560, 1, 556, 4}, {20, 562, 1, 556, 3}, {8, 558, 1, 556, 2}, {1, 558, 1, 556, 1}}; // the spell() rows, top down
-        long castCost(int[] s) { return Math.max(1, (long) Math.max(1, MarketBrain.value(s[1])) * s[2] + (long) Math.max(1, MarketBrain.value(s[3])) * s[4]); }
+        long castCost(int[] s) { return Math.max(1, (long) Math.max(1, MarketBrain.value(s[1])) * s[2] + (long) Math.max(1, MarketBrain.value(s[3])) * s[4] + (s.length > 6 ? (long) Math.max(1, MarketBrain.value(s[5])) * s[6] : 0)); } // w41-magic: a ladder row may name a third rune (never with the flag off)
 
         /** F1: from the level's spell down: runes held for 40 casts first, else the first tier whose 40 casts fit the budget (wind strike always). */
         int[] pickTripSpell() {
+            if (W104StrikeBolt.ON && W6Magic.ANY_STAFF && wornBasicStaff()) return w104Pick(); // w104-strikebolt: strike/bolt by level
             if (W6Magic.ANY_STAFF && wornBasicStaff()) return W6Magic.WIND_STRIKE; // W6 Magic (-Dbots.magic.anyStaff): a basic staff casts wind strike only
+            if (W41Magic.ON && w41Staff()) return w41Pick(); // w41-magic (-Dbots.magic.ladder): the twelve-step ladder with a staff of fire
             int top = 0, lvl = spell()[0]; for (int i = 0; i < SPELL_TIERS.length; i++) if (SPELL_TIERS[i][0] == lvl) top = i;
             for (int i = top; i < SPELL_TIERS.length; i++) { int[] s = SPELL_TIERS[i]; if (held(s[1]) >= 40 * s[2] && held(s[3]) >= 40 * s[4]) return s; }
             long b = supplyBudget(); int i = top;
@@ -5675,6 +6043,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             List<int[]> out = new ArrayList<>();
             int st = styleOf(bot);
             if (st == RANGED && W10Skills.THROWN && w10Thrown()) return out; // W10 lane M (-Dbots.ranged.thrown): the darts/knives are the ammo
+            if (W45Ranged.ON && st == RANGED && w45On()) return out; // w45-ranged (-Dbots.ranged.ladder): the ladder restocks a ranger's arrows at the trip start (w45Step)
             if (style5() && st == RANGED) { // F1: sized to the purse, the tier drops before the quantity
                 int a = pickTripArrow(); tripArrow = a; int h = held(a);
                 long v = Math.max(1, MarketBrain.value(a)), b = supplyBudget(), purse = Ledger.Wallet.coins(bot) - 300;
@@ -5686,8 +6055,11 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 long cc = castCost(s), b = supplyBudget(), purse = Ledger.Wallet.coins(bot) - 300;
                 if (40 * cc > purse) return out; // can't pay for 40 casts and keep 300: melee this trip (F2), the loot pays for the next
                 int casts = (int) Math.max(40, Math.min(150, b / cc));
+                if (W120TripCasts.ON) casts = w120Casts(s, cc, purse, casts); // w120 (-Dbots.magic.tripCasts): half the purse, cap 300, under the fleet hour cap
                 int h1 = held(s[1]); if (h1 < 20 * s[2]) out.add(new int[]{s[1], casts * s[2] - h1});
                 int h2 = held(s[3]); if (h2 < 20 * s[4]) out.add(new int[]{s[3], casts * s[4] - h2});
+                if (W41Magic.ON && w41Staff()) w41Needs(s, casts, out); // w41-magic: the third rune and the fleet hour
+                else if (W104StrikeBolt.ON && W6Magic.ANY_STAFF && wornBasicStaff()) w104Needs(s, casts, out); // w104-strikebolt: all three runes inside the bot and fleet hours
                 return out;
             }
             if (st == RANGED) { int a = bestArrow(); int h = held(a); if (h < 100) out.add(new int[]{a, (W6Combat.KIT2 ? Math.max(h + 1, W6Combat.tripCap(a, 200)) : 200) - h}); }
@@ -5729,11 +6101,15 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                     int[] s = spell();
                     if (style5()) { s = pickTripSpell(); tripSpell = s; }
                     if (W6Magic.ANY_STAFF && wornBasicStaff()) s = W6Magic.WIND_STRIKE; // W6 Magic: wind strike with a basic staff
-                    for (int r : new int[]{s[1], s[3]}) { int n = bot.getBank().getAmount(r); if (n > 0 && bot.getBank().remove(new Item(r, n)) && !bot.getInventory().add(new Item(r, n))) bot.getBank().add(new Item(r, n)); }
+                    if (W104StrikeBolt.ON && style5() && W6Magic.ANY_STAFF && wornBasicStaff()) { s = w104Castable(tripSpell); tripSpell = s; } // w104-strikebolt: the pick, else the best strike/bolt it holds a cast of, else wind strike
+                    if (W41Magic.ON && style5() && w41Staff()) { s = w41Castable(s); tripSpell = s; } // w41-magic: no cast of the pick in hand: the best step it can cast
+                    for (int r : s.length > 6 ? new int[]{s[1], s[3], s[5]} : new int[]{s[1], s[3]}) { int n = bot.getBank().getAmount(r); if (n > 0 && bot.getBank().remove(new Item(r, n)) && !bot.getInventory().add(new Item(r, n))) bot.getBank().add(new Item(r, n)); }
                     Item staff = bot.getEquipment().get(3);
-                    boolean ready = staff != null && (staff.getId() == 1387 || W6Magic.ANY_STAFF && staff.getId() == W6Magic.BASIC_STAFF) && bot.getInventory().getAmount(s[1]) >= s[2] && bot.getInventory().getAmount(s[3]) >= s[4];
+                    boolean ready = staff != null && (staff.getId() == 1387 || W6Magic.ANY_STAFF && staff.getId() == W6Magic.BASIC_STAFF) && bot.getInventory().getAmount(s[1]) >= s[2] && bot.getInventory().getAmount(s[3]) >= s[4] && (s.length <= 6 || bot.getInventory().getAmount(s[5]) >= s[6]);
                     bot.getProperties().setAutocastSpell(ready ? (core.game.node.entity.combat.spell.CombatSpell) core.game.node.entity.player.link.SpellBookManager.SpellBook.MODERN.getSpell(s[0]) : null);
                     castTrip = ready && bot.getProperties().getAutocastSpell() != null; // F3: armed at the trip start
+                    if (W41Magic.ON) w41Armed(castTrip && style5() && w41Staff() ? s : null); // w41-magic: the batch the trip-end line counts
+                    if (W104StrikeBolt.ON && style5() && W6Magic.ANY_STAFF && wornBasicStaff()) w104Armed(s, castTrip); // w104-strikebolt: the trip's counters and armed line
                 }
                 bot.getEquipment().refresh();
                 if (Boolean.getBoolean("afk.debug")) { Item w = bot.getEquipment().get(3), q = bot.getEquipment().get(13); System.out.println("[SmartAdv] " + bot.getUsername() + (st == RANGED ? " ranger" : " mage") + ": weapon " + (w == null ? "none" : w.getName()) + ", ammo " + (q == null ? "none" : q.getAmount() + " " + q.getName()) + ", autocast " + bot.getProperties().getAutocastSpell() + ", style " + bot.getProperties().getCombatPulse().getStyle()); }
@@ -5823,12 +6199,13 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             if (st == MAGIC) {
                 if (w == null || w.getId() != 1387) { W3Skills.restockNone++; return false; }
                 if (bot.getProperties().getAutocastSpell() != null) return false;
-                int[] ts = pickTripSpell(); int top = 0; for (int i = 0; i < SPELL_TIERS.length; i++) if (SPELL_TIERS[i][0] == ts[0]) top = i;
+                int[] ts = W41Magic.ON && w41Staff() ? spell() : pickTripSpell(); int top = 0; for (int i = 0; i < SPELL_TIERS.length; i++) if (SPELL_TIERS[i][0] == ts[0]) top = i; // w41-magic: the last-chance buy stays on the four old steps, from the level row (a ladder id is not in SPELL_TIERS)
                 for (int i = top; i < SPELL_TIERS.length; i++) {
                     int[] sp = SPELL_TIERS[i]; int n = W3Skills.restockQty(coins, castCost(sp), W3Skills.RESTOCK_CASTS);
                     if (n <= 0) continue;
                     int n1 = Math.max(0, n * sp[2] - held(sp[1])), n2 = Math.max(0, n * sp[4] - held(sp[3]));
                     long cost = (long) Math.max(1, MarketBrain.value(sp[1])) * n1 + (long) Math.max(1, MarketBrain.value(sp[3])) * n2;
+                    if (W41Magic.ON && !W41Magic.spend(System.currentTimeMillis(), cost)) continue; // w41-magic: inside the fleet hour too
                     if (!Ledger.Wallet.pay(bot, cost)) continue;
                     if (n1 > 0) bot.getBank().add(new Item(sp[1], n1)); if (n2 > 0) bot.getBank().add(new Item(sp[3], n2));
                     W3Skills.restockRunes += n; tripSpell = sp;
@@ -5838,6 +6215,161 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 W3Skills.restockNone++;
             }
             return false;
+        }
+
+        // ---- w45-ranged (-Dbots.ranged.ladder, default off; rules in W45Ranged). Nothing below runs with the flag off; no field is added.
+        /** The ladder's bots: a ranger with train-5's style rules on, not one on darts or knives (bots.ranged.thrown). */
+        boolean w45On() { if (!style5() || styleOf(bot) != RANGED) return false; Item w = bot.getEquipment().get(3); return !W45Ranged.onThrown(W10Skills.THROWN && w != null && W10Skills.thrownIndex(w.getId()) >= 0, bot.getSkills().getStaticLevel(Skills.RANGE), W10Skills.THROWN_MAX); }
+        /** Units of an item it owns: bank, pack and whatever it wears. */
+        int w45Held(int id) { int n = bot.getBank().getAmount(id) + bot.getInventory().getAmount(id); for (Item e : bot.getEquipment().toArray()) if (e != null && e.getId() == id) n += e.getAmount(); return n; }
+        /** The item in a slot for the plan: 0 none, -1 leave it alone (the helm is off for a look round the Exchange). */
+        int w45Worn(int slot) { if (slot == 0 && stashHelm != 0) return -1; Item e = bot.getEquipment().get(slot); return e == null ? 0 : e.getId(); }
+        /** One unit where it stands, planned at the dearest it can be charged: the shop (2009 price or the guide, the higher) or, at the Exchange, bot stock. */
+        int w45Price(int id) { long u = W45Ranged.unit(id, MarketBrain.value(id)); if (nearGE(bot) && MarketBrain.stockOf(id) > 0) u = Math.max(u, MarketBrain.chargePrice(id)); return (int) Math.min(Integer.MAX_VALUE, u); }
+        /** Review 1: a shop in the bots' shop list sells it (bot stock is not a shop). Rune arrows never count: bots.ranged.kit2 keeps them to bot stock (review 2). */
+        boolean w45Shop(int id) { if (id == W6Combat.RUNE_ARROW) return false; for (Object[] shop : BotChat.WorldData.shops) for (int sid : (int[]) shop[3]) if (sid == id) return true; return false; }
+        /** Review 1, 2: units on sale where it stands: any number at a shop that lists it; else bot stock when it stands at the Exchange (rune arrows through kit2's takeCap: 100 a trip, the floor kept); else none. */
+        int w45Avail(int id) { if (w45Shop(id)) return Integer.MAX_VALUE; if (!nearGE(bot)) return 0; int st = Math.max(0, MarketBrain.stockOf(id)); return id == W6Combat.RUNE_ARROW ? W6Combat.takeCap(id, W6Combat.TOP_CAP, st) : st; }
+        /** The trip's ladder steps (W45Ranged.plan: bow, arrows when low, one armour piece), each paid before it is placed. No draw. */
+        void w45Step() {
+            int r = bot.getSkills().getStaticLevel(Skills.RANGE), d = bot.getSkills().getStaticLevel(Skills.DEFENCE);
+            Item w = bot.getEquipment().get(3);
+            W45Ranged.trips++;
+            List<int[]> plan = W45Ranged.plan(true, r, d, Ledger.Wallet.coins(bot), w == null ? 0 : w.getId(), this::w45Held, this::w45Worn, this::w45Price, id -> bowIndex(id) >= 0 || isArrow(id), id -> metal(new Item(id)), this::w45Avail);
+            if (plan.isEmpty() && (w == null || bowIndex(w.getId()) < 0)) W45Ranged.poor++;
+            for (int[] b : plan) w45Buy(b, r);
+        }
+        /** One plan row: inside the fleet hour, with room for it, from bot stock at the Exchange (the maker is paid) or else a shop (coins leave the game); then worn, or banked for equipSupplies. */
+        void w45Buy(int[] b, int r) {
+            int id = b[0], n = b[1], kind = b[3]; String name = MarketBrain.name(id).toLowerCase(Locale.ROOT);
+            if (kind == W45Ranged.K_WEAR) { if (toPack(id) && (W45Ranged.bowRung(id) < 0 || stowWeapon()) && wear(bot, id)) W45Ranged.worn++; return; }
+            long cost = (long) b[2] * n, coins = Ledger.Wallet.coins(bot);
+            if (coins - cost < W45Ranged.RESERVE) { W45Ranged.poor++; return; }
+            if (!w8Room(id, n)) { W45Ranged.noRoom++; return; }
+            if (!W45Ranged.spend(System.currentTimeMillis(), cost)) return;
+            int had = kind == W45Ranged.K_ARROWS ? w45Held(id) : 0, got = 0; boolean stock = false;
+            int floor = W6Combat.KIT2 && id == W6Combat.RUNE_ARROW ? W6Combat.TOP_FLOOR : 0; // bots.ranged.kit2: the Exchange keeps its floor of the top arrow
+            if (nearGE(bot) && MarketBrain.stockOf(id) >= n + floor && (long) MarketBrain.chargePrice(id) * n <= cost) { got = Ledger.consume(bot, id, n, "ladder"); stock = got > 0; }
+            if (got <= 0 && w45Shop(id) && Ledger.Wallet.pay(bot, cost)) got = n; // review 1: the shop branch only for an item a shop sells
+            long paid = coins - Ledger.Wallet.coins(bot);
+            if (paid < cost) W45Ranged.unspend(cost - paid);
+            if (got <= 0) { W45Ranged.poor++; return; }
+            if (kind == W45Ranged.K_ARROWS) { if (!bot.getBank().add(new Item(id, got))) packOrBank(bot, new Item(id, got)); }
+            else { if (kind == W45Ranged.K_BOW) stowWeapon(); wear(bot, id); }
+            W45Ranged.bought(id, got, kind, paid, stock);
+            System.out.println(kind == W45Ranged.K_ARROWS ? W45Ranged.restockLine(bot.getUsername(), id, name, got, paid, stock, r, had) : W45Ranged.stepLine(bot.getUsername(), id, name, paid, stock, r));
+        }
+
+        // ---- w41-magic (-Dbots.magic.ladder, default off; rules in W41Magic). Nothing below runs, and no field is written, with the flag off.
+        int[] w41Spell; int w41Cat0; boolean w41Booked; long w41RefusedAt;
+        /** The ladder is for the staff of fire (the only staff equipSupplies arms without bots.magic.anyStaff's wind strike). */
+        boolean w41Staff() { Item w = bot.getEquipment().get(3); return w != null && w.getId() == W41Magic.FIRE_STAFF; }
+        /** The trip's step by level, runes held and budget (W41Magic.pick), as a spell row. No draw. */
+        int[] w41Pick() {
+            int m = bot.getSkills().getStaticLevel(Skills.MAGIC);
+            return W41Magic.row(W41Magic.pick(m, W41Magic.FIRE, this::held, supplyBudget(), MarketBrain::value), W41Magic.FIRE);
+        }
+        /** w120 (-Dbots.magic.tripCasts) state: the spell decided this trip (-1 none) and the casts granted for it. */
+        int w120Spell = -1, w120Granted;
+        /** supplyNeeds (flag on only): the casts of the trip rune buy. One decision per trip, made only when a buy is due (a rune under 20 casts):
+         *  half the purse / cast price, cap 300; the extra casts over the old size are booked on the fleet hour first, a refusal keeps the old size. */
+        int w120Casts(int[] s, long cc, long purse, int base) {
+            if (w120Spell == s[0]) return Math.max(base, w120Granted);
+            if (w120Spell != -1) return base; // another spell later in the same trip: the old size, no second booking
+            if (held(s[1]) >= 20 * s[2] && held(s[3]) >= 20 * s[4]) return base; // no buy due: nothing decided or booked
+            w120Spell = s[0]; w120Granted = base;
+            int want = W120TripCasts.wantCasts(purse, cc);
+            if (want <= base) { W120TripCasts.SAME.incrementAndGet(); return base; }
+            long extra = W120TripCasts.extraCost(base, want, cc), now = System.currentTimeMillis();
+            if (!W120TripCasts.book(now, extra)) { System.out.println(W120TripCasts.cappedLine(bot.getUsername(), s[0], base, want, extra, W120TripCasts.hourUsed(now))); return base; }
+            w120Granted = want; W120TripCasts.RAISED.incrementAndGet(); W120TripCasts.EXTRA_CASTS.addAndGet(want - base);
+            System.out.println(W120TripCasts.line(bot.getUsername(), s[0], base, want, cc, extra, W120TripCasts.hourUsed(now)));
+            return want;
+        }
+        /** supplyNeeds: the third rune of a water or earth spell, then the fleet hour: over it this trip buys no runes (one refused line per bot per 10 min). */
+        void w41Needs(int[] s, int casts, List<int[]> out) {
+            if (s.length > 6) { int h3 = held(s[5]); if (h3 < 20 * s[6]) out.add(new int[]{s[5], casts * s[6] - h3}); }
+            if (out.isEmpty() || w41Booked) return;
+            long cost = 0; for (int[] o : out) cost += (long) Math.max(1, MarketBrain.value(o[0])) * o[1];
+            long now = System.currentTimeMillis();
+            if (W41Magic.spend(now, cost)) { w41Booked = true; return; }
+            out.clear();
+            if (now - w41RefusedAt >= 600_000L) { w41RefusedAt = now; W41Magic.refusedLines++; System.out.println(W41Magic.refusedLine(bot.getUsername(), s, cost)); }
+        }
+        /** equipSupplies: the pick when it holds a cast of it, else the best step it can cast from what it holds (else the pick: not ready, the old fallbacks follow). */
+        int[] w41Castable(int[] s) {
+            if (W41Magic.castsHeld(s, this::held) >= 1) return s;
+            int i = W41Magic.bestCastable(bot.getSkills().getStaticLevel(Skills.MAGIC), W41Magic.FIRE, this::held);
+            if (i < 0) return s;
+            W41Magic.fallbacks++;
+            return W41Magic.row(i, W41Magic.FIRE);
+        }
+        /** equipSupplies: the armed batch (null: not armed by the ladder). */
+        void w41Armed(int[] s) {
+            if (s == null) { w41Spell = null; return; }
+            if (w41Spell == null) W41Magic.trips++;
+            w41Spell = s; w41Cat0 = bot.getInventory().getAmount(s[1]);
+        }
+        /** AfkTasks.Runner, at the [StyleTrip] line: one line per cast batch. */
+        void w41End(int magicXp, String why) {
+            int[] s = w41Spell; if (s == null) return;
+            w41Spell = null;
+            int n = W41Magic.batchCasts(s, w41Cat0, bot.getInventory().getAmount(s[1]), magicXp);
+            W41Magic.booked(s[0], n);
+            System.out.println(W41Magic.batchLine(bot.getUsername(), s, bot.getSkills().getStaticLevel(Skills.MAGIC), n, magicXp + " xp, " + why));
+        }
+
+        // ---- w104-strikebolt (-Dbots.magic.strikeBolt, default off; rules in W104StrikeBolt). Nothing below runs, and no field is written, with the flag off.
+        int[] w104Row; boolean w104Booked, w104Fell; int w104Count, w104Casts; long w104RefusedAt; long[] w104Hour;
+        /** pickTripSpell on a basic staff: the trip's booked row, else W104StrikeBolt.pick (level, runes held, the purse quarter inside the bot, fleet and ladder hours' room). No draw. */
+        int[] w104Pick() {
+            if (w104Booked && w104Row != null) return w104Row;
+            long now = System.currentTimeMillis(), fleet = W104StrikeBolt.fleetRoom(now);
+            if (W41Magic.ON) fleet = Math.min(fleet, W104StrikeBolt.room(W41Magic.hourGp, W41Magic.hourAt, now, W41Magic.HOUR_CAP));
+            long b = W104StrikeBolt.budget(supplyBudget(), W104StrikeBolt.botRoom(w104Hour, now), fleet);
+            return W104StrikeBolt.row(W104StrikeBolt.pick(bot.getSkills().getStaticLevel(Skills.MAGIC), this::held, b, MarketBrain::value));
+        }
+        /**
+         * supplyNeeds on a basic staff: a strike or bolt (never Wind Strike: today's buy, uncapped) gets each of its runes for
+         * 40+ casts, sized inside the caps' room, booked once a trip (and through W41Magic.spend when the ladder is on). Over a
+         * cap this trip buys no runes (one refused line per bot per 10 min); equipSupplies then falls back to what it holds.
+         * fix1: once booked, every later call rebuilds the same list (third rune included) at the booked cast count, never re-booked.
+         */
+        void w104Needs(int[] s, int casts, List<int[]> out) {
+            if (W104StrikeBolt.step(s[0]) <= 0) return;
+            if (w104Booked) { W104StrikeBolt.fill(s, W104StrikeBolt.tripCasts(true, w104Casts, casts, 0, 1), this::held, out); return; } // fix1: the booked count, no second booking
+            long now = System.currentTimeMillis(), cc = castCost(s);
+            long room = Math.min(W104StrikeBolt.botRoom(w104Hour, now), W104StrikeBolt.fleetRoom(now));
+            int n = W104StrikeBolt.tripCasts(false, 0, casts, room, cc);
+            W104StrikeBolt.fill(s, n, this::held, out);
+            if (out.isEmpty()) return;
+            long cost = 0; for (int[] o : out) cost += (long) Math.max(1, MarketBrain.value(o[0])) * o[1];
+            if (w104Hour == null) w104Hour = new long[2];
+            int r = W104StrikeBolt.spend(now, cost, w104Hour, W41Magic.ON ? c -> W41Magic.spend(now, c) : null);
+            if (r == W104StrikeBolt.OK) {
+                w104Booked = true; w104Row = s; w104Casts = n; W104StrikeBolt.booked(n);
+                System.out.println(W104StrikeBolt.buyLine(bot.getUsername(), s, bot.getSkills().getStaticLevel(Skills.MAGIC), n, cost, W104StrikeBolt.hourGp));
+                return;
+            }
+            out.clear();
+            if (now - w104RefusedAt >= W104StrikeBolt.REFUSE_MS) { w104RefusedAt = now; W104StrikeBolt.refusedLines++; System.out.println(W104StrikeBolt.refusedLine(bot.getUsername(), s, cost, r)); }
+        }
+        /** equipSupplies on a basic staff: the pick when it holds a cast of it, else the best strike/bolt it can cast, else wind strike (today's row: not ready, W6's last-chance buy follows). */
+        int[] w104Castable(int[] s) {
+            int[] r = s == null ? W6Magic.WIND_STRIKE : s;
+            if (W41Magic.castsHeld(r, this::held) >= 1) return r;
+            int i = W104StrikeBolt.castable(bot.getSkills().getStaticLevel(Skills.MAGIC), this::held);
+            int[] f = i < 0 ? W6Magic.WIND_STRIKE : W104StrikeBolt.row(i);
+            if (W104StrikeBolt.step(f[0]) < W104StrikeBolt.step(r[0])) w104Fell = true;
+            return f;
+        }
+        /** equipSupplies, after the autocast is set: one trip count per trip start, one pick count when it arms (an unarmed pass may arm on equipSupplies' rerun); a strike/bolt above wind strike prints the armed line. */
+        void w104Armed(int[] s, boolean armed) {
+            if (w104Count == 2 || w104Count == 1 && !armed) return;
+            int st = armed ? W104StrikeBolt.step(s[0]) : -1;
+            W104StrikeBolt.trip(st, w104Fell, w104Count == 0);
+            w104Count = armed ? 2 : 1;
+            if (st > 0) System.out.println(W104StrikeBolt.armedLine(bot.getUsername(), s, bot.getSkills().getStaticLevel(Skills.MAGIC), W41Magic.castsHeld(s, this::held)));
         }
 
         /** W6 Magic: wears the basic staff (1379). */
@@ -5876,7 +6408,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                     if (g < need[i] && Ledger.Wallet.pay(bot, paid = (long) Math.max(1, MarketBrain.value(ids[i])) * (need[i] - g))) g = need[i]; else paid = 0;
                     if (g > 0 && !bot.getBank().add(new Item(ids[i], g)) && !bot.getInventory().add(new Item(ids[i], g))) {
                         long back = W6Magic.runeRefund(gc, Ledger.price(ids[i]), paid);
-                        if (back > 0) Ledger.Wallet.give(bot, back);
+                        if (W51Coin.GIVE_BACK) back = W51Coin.staffUnplaced(bot, ids[i], gc, paid); else if (back > 0) Ledger.Wallet.give(bot, back);
                         W6Magic.staffRuneRefund++; System.out.println("[Magic] (W6) " + bot.getUsername() + " " + g + " x " + MarketBrain.name(ids[i]) + " not placed, " + back + " gp back");
                     }
                 }
@@ -5965,10 +6497,14 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             dressBack();
             noJobSince = 0; // batch 19c
             meleeFallback = false; castTrip = false; // train-5: per trip
+            if (W41Magic.ON) w41Booked = false; // w41-magic: one booking of the fleet hour per trip start
+            if (W120TripCasts.ON) w120Spell = -1; // w120 (-Dbots.magic.tripCasts): one decision (and booking) per trip start
+            if (W104StrikeBolt.ON) { w104Booked = false; w104Row = null; w104Count = 0; w104Casts = 0; w104Fell = false; } // w104-strikebolt: one booking and one count per trip start
             if (fightJob(job) && styleOf(bot) != MELEE && style5()) try { styleWeaponBack(); } catch (Throwable t) { System.out.println("[SmartAdv] style weapon back for " + bot.getUsername() + ": " + t); } // F2: its own bow or staff back on (after a melee trip or a death) before anything is bought
             if (W8Polish.RANGED_MELEE && w8RangedOn) try { w8RangedBack(); } catch (Throwable t) { System.out.println("[W8] ranged back for " + bot.getUsername() + ": " + t); } // W8 (-Dbots.ranged.melee): the melee weapon back on after a ranged trip
-            if (W8Polish.WEAPON_BY_FOE && job.hunt != null && styleOf(bot) == MELEE) try { w8WeaponByFoe(job.hunt); } catch (Throwable t) { System.out.println("[W8] weaponByFoe for " + bot.getUsername() + ": " + t); } // W8 (-Dbots.weaponByFoe): a mace for a foe weak to crush, the scimitar otherwise
-            try { Failures.tripCoins(bot, Ledger.Wallet.coins(bot), true, null, job.label(), trips); if (job.task.kind == AfkTasks.Kind.THIEVE || job.task.kind == AfkTasks.Kind.FIGHT || job.task.kind == AfkTasks.Kind.GROUND || job.hunt != null) Failures.econNote(bot, Failures.THIEVE); } catch (Throwable ignored) { } // batch 19c §4.1: the trip window (fights and pickups may loot coins: [Fable] all of them flagged)
+            if (W119OffTrip.ON && w119On && trips != w119Trip) try { w119Back(); } catch (Throwable t) { System.out.println("[OffTrip] back for " + bot.getUsername() + ": " + t); } // w119 (-Dbots.magic.offTrip): the melee weapon back on after an off-trip
+            if (W8Polish.WEAPON_BY_FOE && job.hunt != null && styleOf(bot) == MELEE && !(W119OffTrip.ON && w119On)) try { w8WeaponByFoe(job.hunt); } catch (Throwable t) { System.out.println("[W8] weaponByFoe for " + bot.getUsername() + ": " + t); } // W8 (-Dbots.weaponByFoe): a mace for a foe weak to crush, the scimitar otherwise
+            try { Failures.tripCoins(bot, Ledger.Wallet.coins(bot), true, null, job.label(), trips); if (job.task.kind == AfkTasks.Kind.THIEVE || job.task.kind == AfkTasks.Kind.FIGHT || job.task.kind == AfkTasks.Kind.GROUND || job.hunt != null) Failures.econNote(bot, Failures.THIEVE); } catch (Throwable ignored) { } // batch 19c §4.1: the trip window (fights and pickups may loot coins: all of them flagged)
             goodFoodOnly = job.hunt != null && job.hunt.npcLevel >= 25;
             // A tool in the bank is taken out, like a player would, instead of buying another one.
             if (P90.tools(job.task) != null && !AfkTasks.hasAny(bot, P90.tools(job.task))) for (int t : P90.tools(job.task)) { if (bot.getBank().getAmount(t) > 0 && bot.getBank().remove(new Item(t, 1))) { if (!bot.getInventory().add(new Item(t, 1))) bot.getBank().add(new Item(t, 1)); break; } } // P90: a pickaxe in the bank for the essence mine too
@@ -5990,6 +6526,8 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 try { AfkTasks.setStyle(bot, st); } catch (Throwable ignored) { }
             }
             if (W8Polish.RANGED_MELEE && job.hunt != null && styleOf(bot) == MELEE && W8Polish.rangedTrip(true, bot.getUsername(), trips, bot.getSkills().getStaticLevel(Skills.RANGE), job.hunt.npcLevel)) try { w8RangedTrip(job.hunt); } catch (Throwable t) { System.out.println("[W8] ranged trip for " + bot.getUsername() + ": " + t); } // W8 (-Dbots.ranged.melee): a bow this trip
+            if (W119OffTrip.ON && job.hunt != null && styleOf(bot) == MELEE && !w8RangedOn) try { w119OffTrip(job.hunt); } catch (Throwable t) { System.out.println("[OffTrip] trip for " + bot.getUsername() + ": " + t); } // w119 (-Dbots.magic.offTrip): a basic staff and wind strikes this trip
+            if (W45Ranged.ON && fightJob(job) && shopAt == null && !armourChecked && !exchangeChecked && w45On()) try { w45Step(); } catch (Throwable t) { System.out.println("[W45] ladder for " + bot.getUsername() + ": " + t); } // w45-ranged (-Dbots.ranged.ladder): bow, arrows and one armour piece by level, paid in full (no RNG)
             if (fightJob(job) && shopAt == null && !armourChecked && !exchangeChecked) {
                 exchangeChecked = true;
                 if (nearGE(bot)) { kitFromExchange(); if (styleOf(bot) != MELEE) suppliesFromExchange(); potionsFromExchange(job); otherPotionsFromExchange(job); } // batch 15 items3-4
@@ -6027,6 +6565,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             }
             Player p = bot;
             if (job.task.tools == AfkTasks.AXES && !AfkTasks.hasAny(p, AfkTasks.AXES)) { int t = buyTool(p, AXE_BY_LEVEL, p.getSkills().getStaticLevel(Skills.WOODCUTTING)); if (t > 0) packOrBank(p, new Item(t)); }
+            if (W42Wc.ON && job.hunt == null && job.task.tools == AfkTasks.AXES && errandFor == null) try { w42Axe(p); } catch (Throwable t) { System.out.println("[W42] axe for " + p.getUsername() + ": " + t); } // w42-wc (-Dbots.wc.ladder): the axe for its level, paid in full
             if (P90.tools(job.task) == AfkTasks.PICKAXES && !AfkTasks.hasAny(p, AfkTasks.PICKAXES)) { int t = buyTool(p, PICK_BY_LEVEL, p.getSkills().getStaticLevel(Skills.MINING)); if (t > 0) { packOrBank(p, new Item(t)); if (job.task == AfkTasks.Task.ESSENCE) P90.count("pick", P90.PICK, p.getUsername() + " " + MarketBrain.name(t)); } }
             if (P90.ON && job.task == AfkTasks.Task.ESSENCE && !AfkTasks.hasAny(p, AfkTasks.PICKAXES)) { // P90 fix 1: no pickaxe and none bought: not off to re-click a rock for 20 min
                 P90.count("no-pick", P90.NOPICK, p.getUsername() + " " + job.label());
@@ -6038,6 +6577,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 blacklist.put(job.label(), System.currentTimeMillis() + 60 * 60_000L); nextThink = System.currentTimeMillis() + 3_000;
                 return;
             }
+            if (W44Fish.ON && job.hunt == null && job.task.kind == AfkTasks.Kind.FISH && job.task.tools != null && errandFor == null && !AfkTasks.hasAny(p, job.task.tools)) try { w44Tool(p, job); } catch (Throwable t) { System.out.println("[W44] tool for " + p.getUsername() + ": " + t); } // w44-fish (-Dbots.fish.ladder): the net, rod, pot or harpoon at its 2009 shop price, paid in full
             if (job.task.tools != null && job.task.tools != AfkTasks.AXES && job.task.tools != AfkTasks.PICKAXES && !AfkTasks.hasAny(p, job.task.tools)) {
                 int tool = job.task.tools[0];
                 boolean got = nearGE(p) && MarketBrain.stockOf(tool) > 5 ? Ledger.consume(p, tool, 1, "tool") == 1 : Ledger.Wallet.pay(p, Math.max(1, MarketBrain.value(tool)));
@@ -6079,7 +6619,9 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 }
                 if (w8Power == W8Polish.KIND_FISH) { spotAt = AfkTasks.BARB_FISH.at; spotName = AfkTasks.BARB_FISH.name; } // W8 (-Dbots.fish.power): fly fishing at the Barbarian Village river
             }
+            if (W47Slayer.ON) W47Hooks.kit(this, p, job.hunt); // w47-slayer (-Dbots.slayer.ladder): every job start: a Slayer-only hunt's kit on (the hat remembered), else off and the hat back; the engine's equipment flag follows what is worn
             if (SlayerOnly.ONLY1 && job.hunt != null) SlayerOnly.kit(p, job.hunt); // W8 (-Dbots.slayer.only1): earmuffs worn for a banshee trip
+            if (W47Slayer.ON && SlayerOnly.ONLY1 && job.hunt != null) W47Hooks.flag(p, false); // w47-slayer: the only1 kit may have just put earmuffs on; the engine flag follows
             if (Gates.desert(spotAt)) packWater(); // combat review 10-23 #9: nothing carried water, and the heat killed bots past the Shantay Pass
             int want = 0;
             for (int id : job.products()) want = Math.max(want, Math.max(0, MarketBrain.target(id) - MarketBrain.stockOf(id)));
@@ -6087,6 +6629,11 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             if (errandFor != null && errandQty > 0) { tripMax = errandQty; want = Math.max(want, errandQty); } // a player's order: exactly what they asked for
             final boolean w7Trip = W7cSkills.THIEVE_ARDY && job.hunt == null && errandFor == null && W7cSkills.ardyTrip(job.task.key) > 0; // W7c (-Dbots.thieve.ardy): false for every other job
             if (w7Trip) { tripMax = W7cSkills.ardyTrip(job.task.key); want = tripMax; } // 30 knight pockets (1,500 coins counted) or 40 seeds a trip, not the 14 coins a coin job stops at
+            if (W43Thieve.ACTIVE && job.hunt == null && job.task.kind == AfkTasks.Kind.STALL && errandFor == null) { tripMax = W43Thieve.trip(true, job.task.key, tripMax); want = tripMax; } // w43-thieve (-Dbots.thieve.ladder): a stall trip sized to the stall's respawn (28 cakes .. 4 gems), not 14-56 of anything
+            if (W157ThieveTrip.ON && job.hunt == null && errandFor == null && W157ThieveTrip.unit(job.task.key) > 0) { tripMax = W157ThieveTrip.start(p, job.task.key, tripMax); want = tripMax; } // w157 (-Dbots.thieve.tripPicks): a pickpocket trip is 10 pockets, not the 14 coins (1 warrior pocket) a coin job stops at
+            if (W42Wc.ON && w42Want != null && job.hunt == null && job.task == w42Want && errandFor == null) want = W42Wc.trip(true, true, want, W42Wc.TRIP); // w42-wc (-Dbots.wc.ladder): a ladder trip is a full pack
+            if (W44Fish.ON && errandFor == null && w44Is(job)) want = W44Fish.trip(true, true, want, W44Fish.TRIP); // w44-fish (-Dbots.fish.ladder): a ladder trip is a full pack
+            if (W180FullTrip.ON && errandFor == null && job.chain == 0 && (job.hunt != null || job.task.kind == AfkTasks.Kind.FIGHT)) want = W180FullTrip.trip(p, want, tripMax); // w180-fulltrip (-Dbots.fight.fullTrip): a fight trip with food and HP fights to a 36-loot floor (~20 min), not the 14-loot target; coin, stall and skilling jobs untouched
             // Prayer: a fighter under 43 Prayer buries the bones it gets (like players did on the way up), so Protect
             // from Melee comes within reach in time; at 43+ the bones go to market as before. Veterans and fighters always,
             // fresh bots one trip in two (they need the money from bones more).
@@ -6100,6 +6647,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             if (w7Trip) W7cSkills.ardyStart(job.task.key, System.currentTimeMillis());
             if (W7cSkills.FLETCH_OWN && job.hunt == null && job.chain == 0 && errandFor == null && !w5Power && job.task.kind == AfkTasks.Kind.TREE) W7cHooks.fletchKit(p, r); // W7c (-Dbots.fletch.own): a knife in the pack; an errand's logs are delivered whole
             if (W16.SPIN_JOB && job.hunt == null && job.chain == 0 && errandFor == null && job.task == AfkTasks.Task.FLAX) W16.spinJob(p, r, spotAt); // W16 (-Dbots.craft.spinJob, default off): flax then spin at a ground-floor wheel
+            if (W16.SPIN_FIX1 && job.hunt == null && job.chain == 0 && errandFor == null && job.task == AfkTasks.Task.WOOL) W16.woolJob(p, r, spotAt); // w72 (-Dbots.craft.spinJob.fix1, default off): wool then spin (Crafting 1+) at a surveyed ground-floor wheel
             if (job.hunt != null) { r.targetsOverride = job.hunt.names; r.productsOverride = job.hunt.products; r.labelOverride = HuntMap.label(job.hunt); }
             if (W6Herbs.SUPPLY) W6Herbs.started(true, job.hunt != null ? job.hunt.name : null, job.hunt == null && job.task == AfkTasks.Task.LIMPWURT, job.hunt == null && job.task == AfkTasks.Task.SNAPE); // W6: counters only
             if (W6Herbs.SUPPLY) W6Herbs.startedSay(p.getUsername(), job.hunt != null ? job.hunt.name : null, job.hunt == null && job.task == AfkTasks.Task.LIMPWURT, System.currentTimeMillis()); // w9 s62fire: the lane line (no RNG)
@@ -6108,6 +6656,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
                 boolean canCook = p.getSkills().getStaticLevel(Skills.COOKING) >= need;
                 r.cookHaul = errandFor != null ? errandCook : canCook && !(fav == Skills.FISHING && RNG.nextInt(10) < 6); // a fisher sells raw 60% of the time; an errand is cooked only if the order was (review 10-22)
                 if (w7Guild) r.cookHaul = false; // W7 (-Dbots.fish.guild): guild fish is banked raw (no range leg planned there, no fire kit)
+                if (W44Fish.ON && r.cookHaul && errandFor == null && AfkTasks.Runner.karamja(spotAt)) r.cookHaul = false; // w44-fish (-Dbots.fish.ladder): Musa Point fish is banked raw (no range on the island's north shore)
                 if (W5aSkills.COOK_FIRE && r.cookHaul) w5FireKit(p, spotAt); // W5a (-Dbots.cook.fire): a tinderbox and a log for a spot far from every range
             }
             r.sell = true;
@@ -6141,7 +6690,11 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
             if (m == Mood.GRUMPY) { if (RNG.nextInt(2) == 0) say(BotChat.pick("Back out. Not happy about it.", "Fine. " + job.label() + ". Whatever.", "Someone has to, and apparently it's me again.", "Here we go again.", "Fine. I'm going.")); }
             else if (m == Mood.TIRED) { if (RNG.nextInt(2) == 0) say(String.format(BotChat.pick("One more run of %s, then bed.", "Last trip for %s today, I mean it this time.", "Last %s trip of the day.", "%s, then sleep. That's the deal."), job.label().toLowerCase(Locale.ROOT))); }
             else if (m == Mood.CHATTY || RNG.nextInt(2) == 0) say(String.format(pick(SET_OUT), job.label().toLowerCase(Locale.ROOT)));
+            if (W42Wc.ON) { boolean tree42 = job.hunt == null && job.task.kind == AfkTasks.Kind.TREE; W42Wc.picked(tree42); if (tree42 && w42Want == job.task && errandFor == null) { w42Pending = false; W42Wc.started(job.task.name()); System.out.println("[W42] ladder " + p.getUsername() + " cuts " + job.task.key + " at " + spotName + " (Woodcutting " + p.getSkills().getStaticLevel(Skills.WOODCUTTING) + ", log picks " + W42Wc.treePicks + "/" + W42Wc.picks + ")"); } w42Want = null; } // w42-wc (-Dbots.wc.ladder)
+            if (W16.SPIN_FIX1 || W62Amulets.FIX1) { if (W62Amulets.FIX1 && w16Want == AfkTasks.Task.FLAX && job.hunt == null && job.chain == 0 && job.task == AfkTasks.Task.FLAX && errandFor == null) { W62Amulets.flaxStarts++; System.out.println(W62Amulets.ladderLine(p.getUsername(), p.getSkills().getStaticLevel(Skills.CRAFTING))); } w16Want = null; } // w72 (-Dbots.craft.amulets.fix1): one line per flax turn taken
+            if (W44Fish.ON) { boolean fish44 = job.hunt == null && job.task.kind == AfkTasks.Kind.FISH; W44Fish.picked(fish44); if (fish44 && errandFor == null && w44Is(job)) { w44Pending = false; w44Alt++; W44Fish.started(w44Rung, AfkTasks.Runner.karamja(spotAt), spotAt.getDistance(p.getLocation()) > AfkTasks.Runner.TELEPORT_MIN); System.out.println("[W44] ladder " + p.getUsername() + " fishes " + (w44Rung >= 0 ? W44Fish.RUNG_NAME[w44Rung] : job.task.key) + " at " + spotName + " (Fishing " + p.getSkills().getStaticLevel(Skills.FISHING) + ", fish picks " + W44Fish.fishPicks + "/" + W44Fish.picks + ")"); } w44Want = null; } // w44-fish (-Dbots.fish.ladder)
             if (W36Silent.WC2) { boolean tree36 = job.hunt == null && job.task.kind == AfkTasks.Kind.TREE; W36Silent.picked(tree36); if (tree36 && w36Wc) System.out.println("[W36] wc2 " + p.getUsername() + " takes a floored " + job.task.key + " job (log picks " + W36Silent.treePicks + "/" + W36Silent.picks + ")"); } // w36-silent2 (-Dbots.wc.share2)
+            if (W43Thieve.ACTIVE) { boolean st43 = job.hunt == null && job.task.kind == AfkTasks.Kind.STALL; W43Thieve.picked(st43); if (st43 && w43Want == job.task && errandFor == null) { w43Pending = false; W43Thieve.started(job.task.key); System.out.println("[W43] ladder " + p.getUsername() + " steals from the " + W43Thieve.TIER_NAME[Math.max(0, W43Thieve.tierOf(job.task.key))] + " stall at " + spotName + " (Thieving " + p.getSkills().getStaticLevel(Skills.THIEVING) + ", trip " + W43Thieve.trip(true, job.task.key, 0) + ", stall picks " + W43Thieve.stallPicks + "/" + W43Thieve.picks + ")"); } w43Want = null; } // w43-thieve (-Dbots.thieve.ladder)
             if (W36Silent.MINE2 || W36Silent.FISH2 || W36Silent.WC2) { w36Mine = false; w36Fish = false; w36Wc = false; }
             System.out.println("[SmartAdv] " + p.getUsername() + " -> " + (job.hunt != null ? "hunt " + job.hunt.name : job.task.key) + " at " + spotName + " (bounty " + String.format("%.2f", jobWeight(job)) + ")" + (job.chain != 0 ? Batch29.Chains.label(job) : ""));
         }
@@ -6208,7 +6761,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         String o = origin(from), k = o + "|" + to.getX() + "," + to.getY();
         int g = NavPlanner.gen;
         int[] c = PLANNED.get(k);
-        if (c != null && c[0] == g) return c[1];
+        if (c != null && c[0] == g) return W127DeadSpot.ON ? W127DeadSpot.planned(bot, job, from, null, to, c[1]) : c[1]; // w127 (-Dbots.jobs.dropNoRoute): no route = dropped for this bot from here
         if (budget[0] <= 0) return -2;
         budget[0]--;
         Location start = o.startsWith("b") ? AfkTasks.BANKS[Integer.parseInt(o.substring(1))] : from;
@@ -6219,7 +6772,7 @@ public final class SmartAdventurers implements StartupListener, core.api.Shutdow
         PLANNED.put(k, new int[]{g, tiles});
         plannedRuns++;
         if (tiles < 0) { plannedNoRoute++; System.out.println("[Jobs] no planned route " + start + " -> " + to + " (" + job + ")" + (PLAN_NO_ROUTE ? ": skipped" : ": kept on its straight distance") + " when chosen from " + o); }
-        return tiles;
+        return W127DeadSpot.ON ? W127DeadSpot.planned(bot, job, from, start, to, tiles) : tiles; // w127 (-Dbots.jobs.dropNoRoute)
     }
 
     /** slayer9b: planned tiles start -> to, in two legs through the Shantay Pass when via (Runner.passVia's tile on start's side) is set. -1 = no route. */

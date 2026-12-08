@@ -122,7 +122,7 @@ final class W6Magic {
     }
 
     // ------------------------------------------------------------------ one line for the hourly log
-    static boolean anyOn() { return TELE || ALCH_ALL || ANY_STAFF; }
+    static boolean anyOn() { return TELE || ALCH_ALL || ANY_STAFF || W104StrikeBolt.ON; } // w104-strikebolt: its tail rides this line
     static String flags() {
         StringBuilder b = new StringBuilder();
         if (TELE) b.append("tele "); if (ALCH_ALL) b.append("alchAll "); if (ANY_STAFF) b.append("anyStaff ");
@@ -134,6 +134,6 @@ final class W6Magic {
                 + " teleNoLevel=" + teleNoLevel + " teleShort=" + teleShort + " teleMissing=" + teleMissing
                 + " alchRoutine=" + alchRoutine + " alchDone=" + alchDone + " alchCasts=" + alchCasts + " alchGross=" + alchGross + " alchProfit=" + alchProfit
                 + " alchCapped=" + alchCapped + " alchHourGp=" + alchHourGp + "/" + ALCH_HOUR + " alchDay=" + alchedToday + "/" + dayCap
-                + " staffWorn=" + staffWorn + " staffBought=" + staffBought + " staffRunes=" + staffRunes + " staffNoCoins=" + staffNoCoins + " staffNoRoom=" + staffNoRoom + " staffRefund=" + staffRefund + " staffRuneNoRoom=" + staffRuneNoRoom + " staffRuneRefund=" + staffRuneRefund;
+                + " staffWorn=" + staffWorn + " staffBought=" + staffBought + " staffRunes=" + staffRunes + " staffNoCoins=" + staffNoCoins + " staffNoRoom=" + staffNoRoom + " staffRefund=" + staffRefund + " staffRuneNoRoom=" + staffRuneNoRoom + " staffRuneRefund=" + staffRuneRefund + W104StrikeBolt.tail(); // w104-strikebolt: "" with the flag off
     }
 }

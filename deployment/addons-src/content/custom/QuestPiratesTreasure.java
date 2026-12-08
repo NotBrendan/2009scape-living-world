@@ -306,7 +306,7 @@ final class QuestPiratesTreasure {
             }
             if (p.getInventory().getAmount(CASKET) > 0 && st[0] < 10) return QuestSteps.St.RUNNING;
             long gained = Ledger.Wallet.coins(p) - st[1];
-            if (gained > 0) Ledger.questPaid(gained, 0); // the casket itself was booked at its guide value when the quest finished
+            if (gained > 0) Ledger.questPaid(gained, 0); if (W55Safe.QUEST_COINS && gained > 0) W55Safe.casketBooked(p, gained); // w55 bots.safe.questCoins (G13) // the casket itself was booked at its guide value when the quest finished
             r.log("  opened Hector's casket: " + gained + " gp");
             return p.getInventory().getAmount(CASKET) == 0 ? QuestSteps.St.DONE : QuestSteps.St.FAILED;
         });

@@ -165,7 +165,7 @@ public final class TestB23Afk implements StartupListener {
         c.key = c.h.getUsername().toLowerCase(Locale.ROOT);
         Human h = c.h;
         switch (c.id) {
-            case "A1": give(h, COINS, 50); level(h, Skills.THIEVING, 25); cmd(c, "pickpocket warriors at al kharid"); break; // spare PC: "warriors" alone = Task.AL_KHARID, which has no SPOTS entry
+            case "A1": give(h, COINS, 50); level(h, Skills.THIEVING, 25); cmd(c, "pickpocket warriors at al kharid"); break; // test PC: "warriors" alone = Task.AL_KHARID, which has no SPOTS entry
             case "A2": level(h, Skills.THIEVING, 25); cmd(c, "pickpocket warriors at al kharid"); break; // broke
             case "A4": give(h, COINS, (int) Math.max(200, CAP + 100)); give(h, AXE, 1); c.ends = new Location[]{Location.create(3222, 3218, 0), Location.create(3276, 3227, 0)}; cmd(c, "logs"); c.legs = 1; sendTo(c, AfkTasks.State.TO_SPOT, c.ends[1]); break; // 200 gp, shuttle Lumbridge <-> Al Kharid: 10 gp a crossing
             case "A3": level(h, Skills.MINING, 40); give(h, PICK, 1); give(h, COAL, 22); cmd(c, "coal"); break; // round 3: the runner banks only what it GAINED, so it must mine the pack full (5 coal at the Al Kharid mine) and then bank it
@@ -251,7 +251,7 @@ public final class TestB23Afk implements StartupListener {
             case "E1":
                 if (c.stopped) {
                     if (nav) return c.stopTick <= 10 ? yes(c, "refused at " + c.stopTick + ": " + msg) : no(c, "stopped late (" + c.stopTick + "): " + msg);
-                    return h.said("stuck") || h.said("walk there") ? yes(c, "refused: " + msg) : no(c, "stopped without 'stuck': " + msg); // spare PC: goTo refuses islands in both modes
+                    return h.said("stuck") || h.said("walk there") ? yes(c, "refused: " + msg) : no(c, "stopped without 'stuck': " + msg); // test PC: goTo refuses islands in both modes
                 }
                 if (nav && c.ticks > 10) return no(c, "no refusal within 10 ticks");
                 break;

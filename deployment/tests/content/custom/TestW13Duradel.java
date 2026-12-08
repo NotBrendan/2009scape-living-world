@@ -63,7 +63,7 @@ public final class TestW13Duradel {
         String wc = w.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\n]*", "");
         check("D12 W13Duradel draws no RNG, never touches points or the task, pays only the cart fare and (w33) one sea-crossing call", !wc.contains("RNG") && !wc.contains("Random") && !wc.contains("SlayerPoints")
                 && !wc.contains("generate(") && !wc.contains("setTask") && wc.split("payTeleport", -1).length == 2 && wc.contains("Ledger.Wallet.payTeleport(bot, \"sea-crossing\")") && wc.contains("payFee(bot, FARE, \"shilo cart\")"));
-        // 4 w33: the crossing to the cart (results/w33-duradel.md)
+        // 4 w33: the crossing to the cart (the test notes)
         check("D13 east of the Brimhaven gate: Musa Point, the gate's east tile; not the cart, the gate's west tile, Tai Bwo Wannai, a dungeon, a floor",
                 W13Duradel.eastOfGate(2956, 3146, 0) && W13Duradel.eastOfGate(2816, 3182, 0) && !W13Duradel.eastOfGate(2780, 3212, 0) && !W13Duradel.eastOfGate(2815, 3182, 0)
                 && !W13Duradel.eastOfGate(2790, 3065, 0) && !W13Duradel.eastOfGate(2850, 3137, 0) && !W13Duradel.eastOfGate(2956, 3146, 1));

@@ -22,7 +22,7 @@ public final class TestW17b {
     static String lineWith(String s, String sub) { for (String l : s.split("\n")) if (l.contains(sub)) return l; return ""; }
 
     public static void main(String[] a) throws Exception {
-        boolean on = a.length > 0 && a[0].equals("on");
+        boolean on = Boolean.getBoolean("bots.rc.natureLaw") || a.length > 0 && a[0].equals("on"); // w53: the -D flag decides (run-units passes a path); "on" arg kept for old runs
         check("D1 flag " + (on ? "on" : "off"), W17b.ON == on && W13c.NATURE_LAW == on);
         check("D2 W13c eligibility agrees with the flag", on ? "nature".equals(W13c.natureLaw(44, true, false, false)) : W13c.natureLaw(99, true, true, true) == null);
         check("D3 law is not run (no Entrana travel)", !"law".equals(W13c.natureLaw(99, true, true, false)));
@@ -85,8 +85,8 @@ public final class TestW17b {
             String rc = new String(Files.readAllBytes(Paths.get(a[1], "RcRuns.java")), StandardCharsets.UTF_8);
             String w = new String(Files.readAllBytes(Paths.get(a[1], "W17b.java")), StandardCharsets.UTF_8);
             String af = new String(Files.readAllBytes(Paths.get(a[1], "AfkTasks.java")), StandardCharsets.UTF_8);
-            check("H1 SmartAdventurers: the row added only with the flag, the broke hook reads the flag first", count(sa, "W17b.") == 4 && count(sa, "if (W17b.ON && brokeFree && best != null && best.rcRow && W17b.mine(best) && bestScore > bestFreeScore) bestFree = null;") == 1 && sa.indexOf("if (W17b.ON && brokeFree && best != null && best.rcRow && W17b.mine(best) && bestScore > bestFreeScore) bestFree = null;") < sa.indexOf("if (brokeFree && bestFree != null) {") && sa.contains("static { if (W17b.ON) JOBS.add(W17b.row()); }"));
-            check("H2 the nature row comes after the rune-run row", sa.indexOf("if (RcRuns.ON) JOBS.add(RcRuns.row())") > 0 && sa.indexOf("if (RcRuns.ON) JOBS.add(RcRuns.row())") < sa.indexOf("if (W17b.ON) JOBS.add(W17b.row())"));
+            check("H1 SmartAdventurers: the row added only with the flag, the broke hook reads the flag first", count(sa, "W17b.") == 4 && count(sa, "if (W17b.ON && brokeFree && best != null && best.rcRow && W17b.mine(best) && bestScore > bestFreeScore) bestFree = null;") == 1 && sa.indexOf("if (W17b.ON && brokeFree && best != null && best.rcRow && W17b.mine(best) && bestScore > bestFreeScore) bestFree = null;") < sa.indexOf("if (brokeFree && bestFree != null) {") && sa.contains("static { if (Boolean.getBoolean(\"bots.rc.natureLaw\") && W17b.ON) JOBS.add(W17b.row()); }"));
+            check("H2 the nature row comes after the rune-run row", sa.indexOf("if (Boolean.getBoolean(\"bots.rc.runs\") && RcRuns.ON) JOBS.add(RcRuns.row())") > 0 && sa.indexOf("if (Boolean.getBoolean(\"bots.rc.runs\") && RcRuns.ON) JOBS.add(RcRuns.row())") < sa.indexOf("if (Boolean.getBoolean(\"bots.rc.natureLaw\") && W17b.ON) JOBS.add(W17b.row())"));
             check("H3 RcRuns: three hooks, each with the flag read first", count(rc, "W17b.ON && ") == 3 && lineWith(rc, "W17b.score(").trim().startsWith("if (W17b.ON && W17b.mine(j))") && lineWith(rc, "W17b.start(").trim().startsWith("if (W17b.ON && W17b.mine(job))") && lineWith(rc, "W17b.tick(").trim().startsWith("if (W17b.ON && b != null && b.rcRun instanceof W17b.NRun)"));
             check("H4 one RNG draw in W17b (the score's jitter), no Math.random", count(w, "rng.next") == 1 && !w.contains("Math.random") && !w.contains("new Random") && !w.contains("RandomFunction"));
             check("H5 w30 the crossing is the paid teleport (one pay call), not the boat; AfkTasks itself untouched by W17b", count(w, "AfkTasks.Runner.crossSea(") == 0 && count(w, "Ledger.Wallet.payTeleport(bot, \"sea-crossing\")") == 1 && count(w, "Spectacle.teleport(bot, Watchdog.landing(to))") == 1 && !af.contains("W17b"));

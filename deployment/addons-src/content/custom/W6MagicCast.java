@@ -36,7 +36,7 @@ final class W6MagicCast {
         for (int i = 0; i < runes.length; i++) {
             if (shortN[i] <= 0) continue;
             int got = Ledger.consume(p, runes[i][0], shortN[i], "teleport-cast");
-            if (got > 0) { p.getBank().add(new Item(runes[i][0], got)); gp += Math.max(1, price[i]) * got; bought += got; }
+            if (got > 0) { if (W51Coin.ADD_FAIL) W51Coin.place(p, runes[i][0], got, "tele runes"); else p.getBank().add(new Item(runes[i][0], got)); gp += Math.max(1, price[i]) * got; bought += got; }
             if (got < shortN[i]) { W6Magic.teleShort++; System.out.println("[Magic] tele " + p.getUsername() + " " + why + ": bought " + got + " of " + shortN[i] + " x " + MarketBrain.name(runes[i][0]) + ", the fare instead (runes kept in the bank)"); return false; }
         }
         // t62 fix 3: never cast without the runes. Checked before any rune leaves; a remove that still comes up short puts back

@@ -418,6 +418,7 @@ public final class TravellingTraders implements StartupListener {
             }
             if (AfkTasks.RUNNING.containsKey(k)) { try { AfkTasks.RUNNING.get(k).finish("Enough for a haul."); } catch (Throwable ignored) { } AfkTasks.RUNNING.remove(k); }
             runner = null;
+            if (W55Safe.TRADER_PACK) { W55Safe.traderTools(bot); bankTools(); } // w55 bots.safe.traderPack (G14b): tools banked, not packed and offered
             packFromBank();
             if (haul.isEmpty()) { newTrip(); return; }
             if (price < (FAST ? 50 : 800)) { // not worth a sales pitch (two copper ore): straight to the Exchange, then out again
@@ -521,6 +522,7 @@ public final class TravellingTraders implements StartupListener {
                 haul.merge(base, it.getAmount(), Integer::sum);
                 for (int[] e : kind.rares) if (e[0] == it.getId()) rare = it.getId();
             }
+            if (W55Safe.TRADER_PACK) { price = W55Safe.packHaul(haul, (id, n) -> bot.getInventory().add(new Item(noted(id), n)), (id, n) -> bot.getBank().add(new Item(id, n)), TravellingTraders::sellPrice); return; } // w55 bots.safe.traderPack (G14b)
             price = 0;
             for (Map.Entry<Integer, Integer> h : haul.entrySet()) price += sellPrice(h.getKey()) * h.getValue();
             for (Map.Entry<Integer, Integer> h : haul.entrySet()) if (!bot.getInventory().add(new Item(noted(h.getKey()), h.getValue()))) bot.getBank().add(new Item(h.getKey(), h.getValue()));

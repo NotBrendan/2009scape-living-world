@@ -20,11 +20,17 @@ From the repo root:
 ```bash
 cd deployment/addons-src
 javac --release 11 -nowarn -encoding UTF-8 -cp /path/to/server.jar -d ../../overlay content/custom/*.java core/game/ge/*.java
-cp content/custom/artisan-recipes.json content/custom/afk-spells.json content/custom/bargain-lines.json ../../overlay/content/custom/
+cp content/custom/*.json ../../overlay/content/custom/
 ```
 
 You should end with an `overlay/` folder holding `content/custom/*.class`, `core/game/ge/*.class`
-and the three JSON files. About 370 classes is normal.
+and five JSON files (`artisan-recipes.json`, `afk-spells.json`, `bargain-lines.json`, `hubs.json`,
+`price-base-repair.json`). About 630 classes is normal.
+
+Optional: `core/integrations/sqlite/SQLiteProvider.java` (in the same `addons-src` folder) replaces
+the server's database class with one that can run SQLite in WAL mode behind `-Dsqlite.wal=true`.
+Add `core/integrations/sqlite/*.java` to the `javac` line if you want it; with the switch unset it
+behaves like the stock class.
 
 Optional: `deployment/overlay-src/` holds two patched networking classes (see its README). Compile
 them the same way into the same `overlay/` folder only if you need them.
@@ -106,7 +112,7 @@ All switches are `-D` system properties on the `java` command line. The defaults
 | `survey.step/stairs/doors/tunnels` | 48/6/6/4 | surveyor lattice and special surveyors |
 | `prices.drift`, `prices.driftDaily` | true, 2 | price drift towards shortages, percent per day |
 | `scenes`, `scenes.greet/crews/show/rescueTalk` | true | scenes near players; `data/scenes.off` is a kill switch without a restart |
-| `reach` | false | reach fixes: Mort Myre needs Nature Spirit, Shilo closed to bots, drawbridge deck, built-in gate record, same-side shops. Parts: `reach.myre/bridge/shilo/gates` follow `reach`; `reach.sea` is separate and off |
+| `reach` | false | (in the recommended set) reach fixes: Mort Myre needs Nature Spirit, Shilo closed to bots, drawbridge deck, built-in gate record, same-side shops. Parts: `reach.myre/bridge/shilo/gates` follow `reach`; `reach.sea` is separate and off |
 | `bots.casualChat` | false | some replies lower-case or shortened, with a typing delay; price lines unchanged |
 | `bounty.exemptDeals` | false | items bought from bots do not earn the bounty premium |
 | `afk.owners` | (empty) | accounts allowed to use `::afk` (comma-separated). Empty = the command is off |
@@ -114,12 +120,28 @@ All switches are `-D` system properties on the `java` command line. The defaults
 | `quests.share`, `quests.coinCap`, `quests.off` | 0.15, 100000, (none) | share of bots allowed to quest, daily quest coins, scripts to ship switched off |
 | Trial-only | | `traders.fast`, `afk.debug`, `jobs.debug`, `botchat.debug`, `smartbots.testAgility`, `spectacle.test`, `routemap.test`, `gates.test`, `watchdog.test`, `bounty.test`, `quests.test`, `xp.debug` |
 
-**Skill, Slayer and economy switches (November 2026).** The newer switches (names starting
-`bots.`, `artisans.`, `clerk.`, `coinwatch.`, `market.`, `nav.` or `quest.`) are all off by default.
-[deployment/recommended-flags.txt](deployment/recommended-flags.txt) lists the 83 recommended ones
-and has a one-line command to pass them all; [docs/CHANGELOG.md](docs/CHANGELOG.md) says what each
-group does. Never pass `smartbots.seed.*`, `scen.*` or `test.*` on a real server: they are for the
-test harness and refuse to run anywhere else.
+### The recommended switches
+
+The newer behaviour (names starting `bots.`, `artisans.`, `clerk.`, `coinwatch.`, `market.`, `nav.`
+or `quest.`) is all off by default.
+[deployment/recommended-flags.txt](deployment/recommended-flags.txt) lists the 187 recommended
+switches in two parts: 38 base switches the rest build on (for example `reach`, `bots.slayer` and
+the quest fixes) and 149 feature switches. Pass them as a set, because many build on each other.
+On Linux or macOS:
+
+```bash
+java -Xmx2g $(sed -n 's/^\([a-z][A-Za-z0-9.]*\)$/-D\1=true/p' deployment/recommended-flags.txt) -cp overlay:server.jar core.Server
+```
+
+On Windows, run the same line from Git Bash with `"overlay;server.jar"` as the classpath. The end
+of the file lists a few tuned number values that were used with the set on a world of about 100
+bots; they are optional. [docs/CHANGELOG.md](docs/CHANGELOG.md) says what each group of switches
+does.
+
+Hundreds of other switches exist in the code. The ones not in the file were still being tested
+when development paused, and [research/README.md](research/README.md) says where each stands. Try
+them on a test world first. Never pass `smartbots.seed.*`, `scen.*` or `test.*` on a real server:
+they are for the test harness and refuse to run anywhere else.
 
 The full list with what each one changes is in [docs/bot-behaviour.md](docs/bot-behaviour.md)
 section 14 and [docs/TECHNICAL-REFERENCE.md](docs/TECHNICAL-REFERENCE.md) section 12.

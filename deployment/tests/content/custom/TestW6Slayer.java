@@ -63,14 +63,14 @@ public final class TestW6Slayer {
         if (a.length > 0) {
             String hm = read(a[0], "HuntMap.java"), sa = read(a[0], "SmartAdventurers.java"), sl = read(a[0], "Slayer.java"), g = read(a[0], "Gates.java"), mb = read(a[0], "MarketBrain.java"), p82 = read(a[0], "P82.java");
             check("S HuntMap: spotFor behind ON, attack check bypassed only for w6, built() after the spot",
-                    all(hm, "W6Slayer.Spot w6 = W6Slayer.ON && d0 != null ? W6Slayer.spotFor(true,", "if (w6 != null && w6.at != null) curated = w6.at;",
+                    all(hm, "W6Slayer.Spot w6 = Boolean.getBoolean(\"bots.slayer.vannakaHunts\") && W6Slayer.ON && d0 != null ? W6Slayer.spotFor(true,", "if (w6 != null && w6.at != null) curated = w6.at;",
                             "!d0.hasAction(\"attack\") && w6 == null) continue;", "if (w6 != null) W6Slayer.built(h, w6);", "if (all.size() < 3 && curated == null) continue;"));
             check("S SmartAdventurers: capacity, chooseJob and able hooks behind ON; old capacity expression kept",
                     all(sa, "if (W6Slayer.ON) { int s6 = W6Slayer.seats(j.hunt); if (s6 > 0) return s6; } return Math.max(1, Math.min(4, j.hunt.spawnsAtSpot / 3));",
                             "if (W6Slayer.ON && j.hunt != null && W6Slayer.closed(this, j.hunt, combat) != null) continue;", "if (W6Slayer.ON && W6Slayer.closed(this, j.hunt, combat) != null) return false;"));
             check("S HuntMap: the Ice giant drop behind ICE_FIX, after the P93 drop", all(hm, "if (W6Slayer.ICE_FIX && (W6Slayer.icePocket(h.name, best) || W6Slayer.icePocket(d0.getName(), best))) {") && hm.indexOf("W6Slayer.ICE_FIX &&") > hm.indexOf("if (P93_FIX && (p93Pocket("));
             check("S Slayer: seats and openGate hooks behind ON", all(sl, "j.hunt == null || W6Slayer.ON && W6Slayer.seats(j.hunt) > 0 ? cap : cap8(", "if (W6Slayer.ON && j.hunt != null) { String g6 = W6Slayer.closed(b, j.hunt, combat);"));
-            check("S Gates box and MarketBrain line behind ON; P82 old box first", all(g, "if (W6Slayer.ON) g(\"taverley-hellhounds\"") && all(mb, "if (W6Slayer.anyOn()) TIMER.schedule(") && all(p82, "x >= 2850 && x <= 2945 && y >= 9765 && y <= 9815 || W6Slayer.ON && W6Slayer.hellBox(x, y, z)"));
+            check("S Gates box and MarketBrain line behind ON; P82 old box first", all(g, "if (Boolean.getBoolean(\"bots.slayer.vannakaHunts\") && W6Slayer.ON) g(\"taverley-hellhounds\"") && all(mb, "if (W6Slayer.anyOn()) TIMER.schedule(") && all(p82, "x >= 2850 && x <= 2945 && y >= 9765 && y <= 9815 || W6Slayer.ON && W6Slayer.hellBox(x, y, z)"));
         }
         System.out.println("[TestW6Slayer] RESULT " + (fail == 0 ? "PASS" : "FAIL") + " flag=" + on + " pass=" + pass + " fail=" + fail);
         System.exit(fail == 0 ? 0 : 1);

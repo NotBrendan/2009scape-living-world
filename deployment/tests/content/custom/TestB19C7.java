@@ -11,7 +11,7 @@ import java.util.List;
  * batch 19c A7, trial only (-Dtest.b19c7=true -Xmx512m): §8.2. The memory rule fed 3 simulated hours of minutes (Economy.Mem.sample:
  * after-GC old-gen use climbing in 2 MB steps, 200 MB in all, against a 400 MB pool) -> one memory-growth at the first minute where the
  * 60-minute rise of the 10-minute minimum passes 150 MB above 75% of the pool, none before; one real MX read printed; then
- * pulseCost("Test", null, 150 ms) -> one long-pulse-test, a second within 10 min throttled (counted). [Fable] the 200 MB are fed as
+ * pulseCost("Test", null, 150 ms) -> one long-pulse-test, a second within 10 min throttled (counted). the 200 MB are fed as
  * numbers, not allocated: a real 200 MB retained on a 512 MB trial heap risks the trial world itself. Prints [TestB19C7] RESULT ... and DONE.
  */
 public final class TestB19C7 implements StartupListener {

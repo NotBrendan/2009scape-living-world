@@ -18,7 +18,7 @@ public final class TestW19 {
     static void check(String what, boolean ok) { if (ok) pass++; else fail++; System.out.println("[TestW19] " + (ok ? "PASS " : "FAIL ") + what); }
 
     public static void main(String[] a) throws Exception {
-        boolean on = a.length > 0 && a[0].equals("on");
+        boolean on = Boolean.getBoolean("bots.hunter") || a.length > 0 && a[0].equals("on"); // w53: the -D flag decides (run-units passes "off <dir>"); "on" arg kept for old runs
         check("D1 flag " + (on ? "on" : "off") + ": Hunter.ON " + Hunter.ON + ", CHINS " + Hunter.CHINS, Hunter.ON == on && (on || !Hunter.CHINS));
         check("D2 defaults: west of x " + Hunter.WOLF_X + ", combat " + Hunter.WOLF_COMBAT,
                 Hunter.WOLF_X == 2840 && Hunter.WOLF_COMBAT == (Integer.getInteger("bots.hunter.wolfCombat") == null ? 77 : Hunter.WOLF_COMBAT));

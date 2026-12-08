@@ -42,7 +42,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * bot stock back where it was), quest (a throwaway test bot at the spec's stage runs QuestRunner from the spec's step, 30 minutes:
  * pass = the step completes), job (a throwaway bot with the level and tools works the task at the spot for 5 minutes: pass = collected
  * or XP), danger (the aggressive NPCs within 10 tiles of the spot against the spec's combat level, read without any walk or fight
- * [Fable]: always pass, the list is the finding). Results go to the bug's replays (Failures.replayResult, world = Failures.HOST).
+ * always pass, the list is the finding). Results go to the bug's replays (Failures.replayResult, world = Failures.HOST).
  * Farm state never travels back (batch 19 9): only bugs.json replays/status merge. Logging and replays only: no live bot's decision changes.
  */
 public final class EconReplayer implements StartupListener {
@@ -360,7 +360,7 @@ public final class EconReplayer implements StartupListener {
         }
     }
 
-    /** kind danger: the aggressive NPCs within 10 tiles of the spot and their levels against the spec's combat level; no walk, no fight [Fable]. */
+    /** kind danger: the aggressive NPCs within 10 tiles of the spot and their levels against the spec's combat level; no walk, no fight . */
     static final class DangerJob extends Job {
         @Override boolean begin() { if (loc(ints(s.m.get("spot"))) != null) return true; why = "no spot"; return false; }
         @Override void tick() {

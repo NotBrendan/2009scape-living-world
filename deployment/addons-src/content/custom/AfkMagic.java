@@ -653,6 +653,7 @@ final class AfkMagic {
     /** Bank -> pack: stackables in one stack, the rest one per slot. */
     static boolean take(Player p, int id, int n) {
         if (n <= 0) return true;
+        if (W51Coin.PLAYER_LOSS) return W51Coin.takeFit(p, id, n, stackable(id));
         if (p.getBank().getAmount(id) < n || !p.getBank().remove(new Item(id, n))) return false;
         if (stackable(id)) p.getInventory().add(new Item(id, n));
         else for (int i = 0; i < n; i++) p.getInventory().add(new Item(id));

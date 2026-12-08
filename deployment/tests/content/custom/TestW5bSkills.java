@@ -90,7 +90,7 @@ public final class TestW5bSkills {
                         "static final Trade[] CREW_RUN = W5bSkills.crew(W5bSkills.CRAFTER2, CREW, Trade.CRAFTING);", "for (Trade trade : CREW_RUN) {",
                         "W5bSkills.branchFor(W5bSkills.CRAFTER2, crafters++) : W5bSkills.BRANCH_ALL;", "Artisan script = new Artisan(trade, home); script.branch = branch;",
                         "static synchronized Plan choose(Trade trade, int skillLevel) { return choose(trade, skillLevel, W5bSkills.BRANCH_ALL); }",
-                        "if (W5bSkills.branchSkips(branch, r.trade, r.inIds)) continue;", "f.complete(choose(trade, lvl, branch));",
+                        "if (W5bSkills.branchSkips(branch, r.trade, r.inIds)) continue;", "f.complete(choose(trade, lvl, branch",
                         "int avail = stock.getOrDefault(r.inIds[k], 0) - W3Skills.keep(r.trade, r.inIds[k], KEEP_INPUT);",
                         "if (W5bSkills.CRAFTER2) avail += KEEP_INPUT - W5bSkills.keep(r.trade, r.inIds[k], KEEP_INPUT);",
                         "int keepK = W3Skills.keep(plan.r.trade, plan.r.inIds[k], KEEP_INPUT);", "if (W5bSkills.CRAFTER2) keepK = W5bSkills.keep(plan.r.trade, plan.r.inIds[k], keepK);",
@@ -123,14 +123,14 @@ public final class TestW5bSkills {
         // ---------------------------------------------------------------- Thieving: stalls
         boolean sp = W5bSkills.stallProducts(false, "stall_baker") == null && W5bSkills.stallProducts(false, "stall_silk") == null
                 && java.util.Arrays.equals(W5bSkills.stallProducts(true, "stall_baker"), new int[]{1891, 2309, 1901}) && java.util.Arrays.equals(W5bSkills.stallProducts(true, "stall_silk"), new int[]{950})
-                && W5bSkills.stallProducts(true, "stall_gem") == null && W5bSkills.stallProducts(true, "stall_fur") == null && W5bSkills.stallProducts(true, "stall_silver") == null
+                && (W43Thieve.ON || W5bSkills.stallProducts(true, "stall_gem") == null && W5bSkills.stallProducts(true, "stall_fur") == null && W5bSkills.stallProducts(true, "stall_silver") == null)
                 && W5bSkills.stallProducts(true, "stall_seed") == null && W5bSkills.stallProducts(true, null) == null;
         boolean seats = W5bSkills.stallSeat(0, 3) && W5bSkills.stallSeat(2, 3) && !W5bSkills.stallSeat(3, 3) && !W5bSkills.stallSeat(3, 9) && W5bSkills.STALL_SEATS <= 3 && W5bSkills.STALL_SEATS >= 1;
         boolean lootMatch = all(at, "STALL_LOOT.put(Task.ST_BAKER, ids(1891, 2309, 1901));", "STALL_LOOT.put(Task.ST_SILK, ids(950));", "{Task.ST_BAKER, Skills.THIEVING, 5}, {Task.ST_SILK, Skills.THIEVING, 20}");
         check("T stalls rule: products only baker/silk and only with the flag " + sp + ", 3 seats at most " + seats + ", loot = the engine's STALL_LOOT and levels 5/20 " + lootMatch + ", min combat " + W5bSkills.STALL_MIN_COMBAT,
                 sp && seats && lootMatch && W5bSkills.STALL_MIN_COMBAT >= 20 || sp && seats && lootMatch && Integer.getInteger("bots.thieve.stalls.minCombat") != null);
         check("T stalls wiring: Task gets products only for STALL with null products; JOBS level from NEEDS; seats + combat gate before the crowd cap; food bought like THIEVE; caught rule unchanged",
-                all(at, "this.products = products == null && kind == Kind.STALL ? W5bSkills.stallProducts(W5bSkills.STALLS, key) : products;",
+                all(at, "this.products = products == null && kind == Kind.STALL ? (Boolean.getBoolean(\"bots.thieve.stalls\") ? W5bSkills.stallProducts(W5bSkills.STALLS, key) : null) : products;",
                         "if (task.kind == Kind.STALL && stallCaught()) return;", "if (!p.isArtificial()) productsOverride = playerProducts(task);",
                         "if (task.kind != Kind.FIGHT && task.kind != Kind.THIEVE && task.kind != Kind.STALL && hitting.isEmpty()) return false;")
                         && all(sa, "case STALL: { int[] nd = AfkTasks.NEEDS.get(task); skill = Skills.THIEVING; level = nd != null ? nd[1] : 99; break; }",

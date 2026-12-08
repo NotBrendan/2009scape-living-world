@@ -24,7 +24,7 @@ public final class TestNameGuard {
 
     public static void main(String[] args) throws Exception {
         check("D guard off by default " + !NameGuard.ON + ", clashes " + NameGuard.clashes + ", blocked restores " + NameGuard.blockedRestores + ", clashWith(null) null",
-                !NameGuard.ON && NameGuard.clashes == 0 && NameGuard.blockedRestores == 0 && NameGuard.clashWith(null) == null);
+                NameGuard.ON == Boolean.getBoolean("bots.nameGuard") /* w53: branch on the flag (live) */ && NameGuard.clashes == 0 && NameGuard.blockedRestores == 0 && NameGuard.clashWith(null) == null);
 
         check("R blocksRestore: off/save false, on/no save false, on/save true",
                 !NameGuard.blocksRestore(false, true) && !NameGuard.blocksRestore(true, false) && !NameGuard.blocksRestore(false, false) && NameGuard.blocksRestore(true, true));

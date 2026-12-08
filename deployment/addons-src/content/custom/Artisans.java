@@ -54,7 +54,8 @@ public final class Artisans implements StartupListener {
     static Recipe refineRecipe(Trade t, int inputId) {
         if (t == null) return null;
         for (Recipe r : RECIPES) {
-            if (!r.trade.equals(t.name()) || r.inIds == null) continue;
+            if (!r.trade.equals(t.name()) || r.inIds == null || DECANT && W98Decant.isRow(r)) continue; // w98: no player refine order for a decant row
+            if (A4S && W86Sinew.hidden(true, r)) continue; // w86: a refine order sees the sinew / string rows only once the margin guard passed (flag off: not reached)
             boolean uses = false, others = true;
             for (int in : r.inIds) { if (in == inputId) uses = true; else if (!STAPLES.contains(in)) others = false; }
             if (uses && others) return r;
@@ -187,8 +188,14 @@ public final class Artisans implements StartupListener {
         } catch (Throwable t) { System.out.println("[Artisans] could not restore " + bot.getUsername() + ": " + t); try { Failures.Life.loginFailed("artisan", bot.getUsername(), t); } catch (Throwable ignored) { } } // batch 19c §8.1
     }
 
-    @SuppressWarnings("unchecked")
     static synchronized void saveAll() {
+        org.json.simple.JSONArray arr = buildSave(); // w57: the build half and the write half, run back to back as before
+        if (arr == null) return;
+        writeSave(arr);
+    }
+    /** w57 BUILD half of saveAll: reads the live bots into a fresh JSON tree (no I/O). Null = nothing to save. */
+    @SuppressWarnings("unchecked")
+    static synchronized org.json.simple.JSONArray buildSave() {
         org.json.simple.JSONArray arr = new org.json.simple.JSONArray();
         for (AIPlayer b : ARTISAN_BOTS) {
             Trade t = tradeOf(b);
@@ -206,7 +213,11 @@ public final class Artisans implements StartupListener {
         }
         for (org.json.simple.JSONObject j : SAVED_ARTISANS) arr.add(j); // not spawned yet this boot: keep them
         arr.addAll(BAD_ARTISANS); // audit 10-23 O-1
-        if (arr.isEmpty()) return;
+        if (arr.isEmpty()) return null;
+        return arr;
+    }
+    /** w57 WRITE half of saveAll: serialises a built tree and writes it atomically. Touches no live container (any thread). */
+    static void writeSave(org.json.simple.JSONArray arr) {
         try { Ledger.writeAtomic(artisanFile(), arr.toJSONString()); } catch (java.io.IOException e) { System.out.println("[Artisans] could not save: " + e); try { Failures.Life.saveFailed(artisanFile().getName(), e); } catch (Throwable ignored) { } } // batch 19c §10
     }
     static final Map<String, Trade> TRADE_OF = new java.util.concurrent.ConcurrentHashMap<>();
@@ -270,7 +281,7 @@ public final class Artisans implements StartupListener {
             }, delay);
         }
         loadSaved();
-        TIMER.schedule(new TimerTask() { public void run() { try { saveAll(); ServiceBots.saveAll(); } catch (Throwable t) { System.out.println("[Artisans] save failed: " + t); } } }, FAST ? 60_000 : 600_000, FAST ? 60_000 : 600_000);
+        TIMER.schedule(new TimerTask() { public void run() { if (W57Sync.SAVES) { W57Sync.saves(); return; } try { saveAll(); ServiceBots.saveAll(); } catch (Throwable t) { System.out.println("[Artisans] save failed: " + t); } } }, FAST ? 60_000 : 600_000, FAST ? 60_000 : 600_000);
         System.out.println("[Artisans] " + RECIPES.size() + " recipes, " + CREW_RUN.length + " artisans scheduled" + (SAVED_ARTISANS.isEmpty() ? "" : ", " + SAVED_ARTISANS.size() + " coming back"));
     }
 
@@ -300,6 +311,10 @@ public final class Artisans implements StartupListener {
             if (r.trade.equals("COOKING") && r.inIds.length == 1 && r.inAmts[0] == 1 && r.amount == 1)
                 AfkTasks.Runner.COOK.put(r.inIds[0], new int[]{r.product, r.level});
         }
+        if (A4S) W86Sinew.addRows(W86Sinew.BOTH, RECIPES); // w86 + w101 (-Dartisans.sinewString AND -Dartisans.ubow): sinew, crossbow string and six crossbow (u) rows, after the COOK loop so ::afk cook of raw beef is untouched
+        else if (Boolean.getBoolean("artisans.ubow")) System.out.println("[A4S] flags: sinewString=false ubow=true rows off: needs both artisans.ubow and artisans.sinewString"); // w101: one flag alone adds nothing
+        if (DECANT) RECIPES.addAll(W98Decant.rows(RECIPES)); // w98 (-Dartisans.decant): 4 x (3) -> 3 x (4) + vial rows built from the (3) rows above (flag off: nothing added)
+        if (A1ROWS) W130Rows.add(RECIPES); // item track w130-w133 (-Dartisans.a1.cook/.craft/.orbs/.herb): A1 artisan rows, after decant so its (3)-dose scan is unchanged
     }
 
     static boolean tradeable(int id) { return MarketBrain.tradeable(id); }
@@ -317,8 +332,13 @@ public final class Artisans implements StartupListener {
      * dragonhide, or anything players have bought. Niche goods (tiaras, sickles, warhammers) stop at 10.
      */
     static final java.util.Set<Integer> INPUTS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    // A2 (-Dbots.artisan.marketActive=true, default off): recipe-stocked items whose active() check falls through
+    // (cache eat/drink check unreliable, or not in INPUTS); these 16 were confirmed P1/MARKET_RULE by the economy audit (2026-11-30)
+    static final boolean MARKET_ACTIVE_ON = Boolean.getBoolean("bots.artisan.marketActive");
+    static final java.util.Set<Integer> MARKET_ACTIVE = new java.util.HashSet<>(java.util.Arrays.asList(
+        43, 355, 1111, 1371, 1643, 1660, 1662, 1679, 1681, 3369, 3371, 4840, 7521, 9380, 11092, 13280));
     static boolean active(int id) {
-        if (INPUTS.isEmpty()) for (Recipe r : RECIPES) if (r.inIds != null) for (int in : r.inIds) INPUTS.add(in);
+        if (INPUTS.isEmpty()) for (Recipe r : RECIPES) if (r.inIds != null && !(DECANT && W98Decant.isRow(r))) for (int in : r.inIds) INPUTS.add(in);
         if (INPUTS.contains(id) || MarketBrain.DEMAND.getOrDefault(id, 0.0) > 0) return true;
         if (id >= 554 && id <= 566 || id >= 882 && id <= 892 || id >= 841 && id <= 861) return true; // runes, arrows, bows
         if (MarketBrain.SHOP_GEAR.contains(id)) return true;
@@ -327,6 +347,7 @@ public final class Artisans implements StartupListener {
             core.cache.def.impl.ItemDefinition d = core.cache.def.impl.ItemDefinition.forId(id);
             if (d != null && (d.hasAction("eat") || d.hasAction("drink"))) return true;
         } catch (Throwable ignored) { }
+        if (MARKET_ACTIVE_ON && MARKET_ACTIVE.contains(id)) return true;
         return false;
     }
 
@@ -336,6 +357,7 @@ public final class Artisans implements StartupListener {
         if (!active(id)) base = Math.min(base, 10); // nobody buys it: make a few for the shelf, not 200
         base = W3Skills.arrowTarget(W3Skills.ARROW_FIX, id, base, W3Skills.ARROW_TARGET); // W3 fix 5 (-Dartisans.arrowFix): arrows bronze to adamant, two ranger trips (flag off: base)
         base = W7cSkills.nailTarget(W7cSkills.PLANK_TYPES, id, base); // w22 (-Dbots.plankTypes): bronze, iron and steel nails kept at two packs (flag off: base; the shelf of 10 never covered one plain plank pack of 27)
+        if (A4S) return W86Sinew.shelfCap(true, id, base + MarketBrain.demandBoost(id, base)); // w86: 9436 / 9438 never above the shelf, demandBoost included (flag off: the line below, as train-96)
         return base + MarketBrain.demandBoost(id, base);
     }
 
@@ -358,11 +380,20 @@ public final class Artisans implements StartupListener {
     /** Purchases queued on the GE worker but maybe not written yet, so two artisans don't buy the same ore twice. */
     static final Map<Integer, Integer> RESERVED = new HashMap<>();
     static long reservedAt;
+    static final boolean D4 = Boolean.getBoolean("artisans.shopInputs.d4"); // w87 D4 shop-bought sand + soda ash: read here so W87Shop loads only with the flag on
+    static final boolean W60_ENCH = Boolean.getBoolean("bots.magic.enchant") && Boolean.getBoolean("bots.magic.enchant.fix1"); // w60: read here so Artisans' init loads no other class
+    static final boolean W147_CAP = Boolean.getBoolean("artisans.capital"); // w147: guild loan, default off; read here so W147Capital loads only with the flag on
+    static final boolean DECANT = Boolean.getBoolean("artisans.decant"); // w98 decant (H3): read here so W98Decant loads only with the flag on
+    static final boolean A4S = Boolean.getBoolean("artisans.sinewString"); // w86 A4 sinew -> crossbow string: read here so W86Sinew loads only with the flag on
+    static final boolean A1ROWS = Boolean.getBoolean("artisans.a1.cook") || Boolean.getBoolean("artisans.a1.craft") || Boolean.getBoolean("artisans.a1.orbs") || Boolean.getBoolean("artisans.a1.herb") || Boolean.getBoolean("artisans.a1.p3") || Boolean.getBoolean("artisans.a1.p3b") || Boolean.getBoolean("artisans.a1.p1b"); // item track: W130Rows loads only with one of these on
 
     static synchronized Plan choose(Trade trade, int skillLevel) { return choose(trade, skillLevel, W5bSkills.BRANCH_ALL); }
 
     /** W5b crafter2: branch >= 0 plans only that crafting branch's recipes; -1 (every artisan with the flag off) plans all. */
-    static synchronized Plan choose(Trade trade, int skillLevel, int branch) {
+    static synchronized Plan choose(Trade trade, int skillLevel, int branch) { return choose(trade, skillLevel, branch, -1L); }
+
+    /** w96 fix2: purse = the crafter's coins at plan time for the d'hide wallet share (-1 = no guard; flags off always -1). */
+    static synchronized Plan choose(Trade trade, int skillLevel, int branch, long purse) {
         if (System.currentTimeMillis() - reservedAt > 30_000) RESERVED.clear();
         // The market brain's stock map (refreshed every 5 minutes) is good enough to plan from; buyInputs checks the real pile.
         Map<Integer, Integer> stock = new HashMap<>(MarketBrain.stock);
@@ -383,26 +414,36 @@ public final class Artisans implements StartupListener {
                 continue;
             }
             if (!r.trade.equals(trade.name()) || r.level > skillLevel || !tradeable(r.product)) continue;
+            if (A1ROWS && !W130Rows.marginOk(r)) continue; // item track batch-2 margin guard (review MF2b 12-05): only W139P3b/W140P1b rows can be skipped
             if (W5bSkills.branchSkips(branch, r.trade, r.inIds)) continue; // W5b crafter2: the other crafter's branch (branch -1 with the flag off: never)
+            if (DECANT && W98Decant.isRow(r)) { int w98 = W98Decant.want(target(r.product)), h98 = Math.max(0, stock.getOrDefault(r.product, 0)), t98 = W98Decant.times(stock.getOrDefault(r.inIds[0], 0), W98Decant.keep(KEEP_INPUT, target(r.inIds[0])), h98, w98); if (t98 > 0) { double s98 = W98Decant.score(h98, w98, value(r.product)); if (best == null || s98 > best.score) { best = new Plan(); best.r = r; best.times = t98; best.score = s98; } } continue; } // w98: decant only from (3) surplus over max(50, target(3)), no glut doubling, no owed lift, no RNG draw
+            if (A4S && W86Sinew.skip(r, Artisans::value, Artisans::tradeable)) continue; // w86/w101: honest margin guard, checked once with prices loaded; a u row or crossbow stringing row runs only with its tier live
+            if (W96Dhide.ON && W96Dhide.MIN_MARGIN != null && !W96Dhide.rowOk(!W5bSkills.CRAFTER2, W96Dhide.MIN_MARGIN, r.trade, r.product, r.inIds, r.inAmts, Artisans::value)) { W96Dhide.marginSkips++; continue; } // w96 fix1b (-Dbots.craft.dhideKeep + -Dbots.craft.dhideKeep.minMargin): d'hide row only at value(product) - inputs >= minMargin (unset: no gate)
             int have = stock.getOrDefault(r.product, 0);
             int want = target(r.product);
             boolean glut = false; for (int in : r.inIds) if (MarketBrain.isSurplus(in)) glut = true;
             if (glut && active(r.product)) want = Math.max(want, 2 * target(r.product)); // burn through a glut of inputs (consultant check Q1)
             boolean rc2 = RcRun.LOOP2 && RcRun.secondRecipe(RcRun.ON, RcRun.LOOP2, RcRun.SECOND, r.product, r.inIds); // w20 (-Dartisans.altarLoop2, default off = false, nothing asked)
             if (rc2) want = RcRun.secondWant(true, want, target(r.product));
+            if (A4S) want = W86Sinew.shelfCap(true, r.product, want); // w86: a beef glut does not double the sinew / string shelf
             int owedQ = OWED_PRODUCTS.getOrDefault(r.product, 0); // a player is waiting for these: make them whatever the market says
             if (have >= want && owedQ == 0) continue;
             if (owedQ > 0) want = Math.max(want, have + owedQ);
             // How many batches the inputs allow without digging under KEEP_INPUT.
             int times = Math.min(28, (int) Math.ceil((want - have) / (double) r.amount));
+            boolean[] d4k = D4 ? new boolean[r.inIds.length] : null; int[] d4Avail = D4 ? new int[r.inIds.length] : null; // w87b F2: D4 inputs and their Exchange units (null with the flag off)
             for (int k = 0; k < r.inIds.length; k++) {
                 if (W3Skills.stapleFree(W3Skills.HERB_FIX, r.trade, r.inIds[k], STAPLES.contains(r.inIds[k]))) { W3Skills.stapleSkips++; continue; } // W3 fix 2 (-Dartisans.herbFix): buyInputs gets a staple from a shop, so it never limits a herblore plan
                 int avail = stock.getOrDefault(r.inIds[k], 0) - W3Skills.keep(r.trade, r.inIds[k], KEEP_INPUT); // W3 fix 2: herb chain goods are not held back (flags off: KEEP_INPUT)
                 if (W5bSkills.CRAFTER2) avail += KEEP_INPUT - W5bSkills.keep(r.trade, r.inIds[k], KEEP_INPUT); // W5b crafter2: crafting reserve 0 for half-made goods, 10 for uncut gems/dragonhide (other trades: + 0; W3 keep never touches crafting) // W3 fix 2: herb chain goods are not held back (flags off: KEEP_INPUT)
+                if (D4 && W87Shop.d4(r.inIds[k], STAPLES.contains(r.inIds[k]))) { d4k[k] = true; d4Avail[k] = avail; if (avail < r.inAmts[k]) SHORT.merge(r.inIds[k], 1, Integer::sum); continue; } // w87b F2 (-Dartisans.shopInputs.d4): sand / soda ash are bounded by the D4 hour caps below, not by Exchange stock
                 times = Math.min(times, avail / r.inAmts[k]);
                 if (avail < r.inAmts[k]) SHORT.merge(r.inIds[k], 1, Integer::sum); // this input is what the smiths are waiting on
             }
+            if (D4 && times > 0) times = W87Shop.clamp(r.inIds, r.inAmts, d4Avail, d4k, times); // w87b F2: the most batches whose shop shortfall fits every hour cap (0 = skip)
+            if (A4S) times = W86Sinew.capTimes(r, System.currentTimeMillis(), times); // w86: strings per hour cap (over it: 0, counted)
             if (times <= 0) continue;
+            if (W96Dhide.ON && owedQ <= 0 && (times = W96Dhide.capTimes(!W5bSkills.CRAFTER2, r.trade, r.inIds, r.inAmts, r.amount, times, purse, System.currentTimeMillis(), Artisans::value)) <= 0) continue; // w96 fix2 (-Dbots.craft.dhideKeep): d'hide armour rows capped per hour and to a wallet share (a player's owed order is exempt); before the RNG draw
             double gap = (want - have) / (double) want; // 1.0 = none at all
             double score = gap * gap * Math.log10(10 + value(r.product)) * (have == 0 ? 2 : 1) + RNG.nextDouble() * 0.2;
             if (rc2) score += RcRun.secondLift(true); // w20: after the RNG draw above, so the draw order is the same
@@ -437,6 +478,8 @@ public final class Artisans implements StartupListener {
 
     static synchronized boolean buyInputs(Plan plan, Player who) {
         reservedAt = System.currentTimeMillis();
+        if (W60_ENCH && "CRAFTING".equals(plan.r.trade) || W147_CAP && W147Capital.fitToPurse(who)) W60Fire.shrinkCrafting(plan, who); // w147 (-Dartisans.capital): a borrower's batch fits its purse; w60 (-Dbots.magic.enchant.fix1): a crafting batch shrinks to the purse (min 1) instead of waiting for sales
+        if (A4S && !W86Sinew.fits(plan.r, System.currentTimeMillis(), plan.times)) return false; // w86: hour cap re-checked before anything is bought
         // Inputs the artisan already holds in its bank (bought at the bank or handed over for a split) come first.
         int[] fromBank = new int[plan.r.inIds.length], need = new int[plan.r.inIds.length];
         long cost = 0;
@@ -449,6 +492,8 @@ public final class Artisans implements StartupListener {
         }
         if (Ledger.Wallet.coins(who) < cost) return false; // can't afford the batch: wait for sales
         // Check every input against the real pile first, then take; never let a row go negative.
+        long d4Gp = 0; int d4N = 0; // w87 D4: shop gp and buys admitted for this batch (unused with the flag off)
+        long w51Extra = 0; // W51 bots.coin.buyInputs: shop top-ups counted so far (unused with the flag off)
         int[] shop = new int[plan.r.inIds.length]; // staples bought from a shop when the Exchange is short (vials of water, pots, buckets): coins leave the game (D)
         for (int k = 0; k < plan.r.inIds.length; k++) {
             if (need[k] <= 0) continue;
@@ -457,29 +502,36 @@ public final class Artisans implements StartupListener {
             int keepK = W3Skills.keep(plan.r.trade, plan.r.inIds[k], KEEP_INPUT); // W3 fix 2: 0 for herb chain goods with -Dartisans.herbFix, else KEEP_INPUT
             if (W5bSkills.CRAFTER2) keepK = W5bSkills.keep(plan.r.trade, plan.r.inIds[k], keepK); // W5b crafter2: crafting reserve (other trades unchanged) // W3 fix 2: 0 for herb chain goods with -Dartisans.herbFix, else KEEP_INPUT
             if (have - keepK < need[k]) {
+                if (D4) { if (!W3Skills.staple(plan.r.trade, plan.r.inIds[k], STAPLES.contains(plan.r.inIds[k])) && !W87Shop.ALLOW.contains(plan.r.inIds[k])) return false; } else // w87 D4 (-Dartisans.shopInputs.d4): sand and soda ash may come from a shop too; flag off: the line below as before
                 if (!W3Skills.staple(plan.r.trade, plan.r.inIds[k], STAPLES.contains(plan.r.inIds[k]))) return false; // W3 fix 2: eye of newt is a shop staple for the herbalist
                 shop[k] = need[k] - Math.max(0, have - keepK);
-                if (Ledger.Wallet.coins(who) < cost + (long) Math.max(1, MarketBrain.value(plan.r.inIds[k])) * shop[k]) return false;
+                if (W51Coin.BUY_INPUTS) { w51Extra += W51Coin.shopExtra(MarketBrain.value(plan.r.inIds[k]), shop[k]); if (W51Coin.staplesRefuse(who, cost, w51Extra, MarketBrain.value(plan.r.inIds[k]), shop[k])) return false; } else if (Ledger.Wallet.coins(who) < cost + (long) Math.max(1, MarketBrain.value(plan.r.inIds[k])) * shop[k]) return false;
+                if (D4 && W87Shop.d4(plan.r.inIds[k], STAPLES.contains(plan.r.inIds[k]))) { long g87 = (long) Math.max(1, MarketBrain.value(plan.r.inIds[k])) * shop[k]; if (!W87Shop.admit(who, Ledger.Wallet.coins(who), cost + d4Gp, d4Gp, d4N, g87)) return false; d4Gp += g87; d4N++; } // w87 D4 (w87b F1: the batch's earlier D4 gp + buys count too): hour caps + broke floor, refused = recipe skipped before anything is taken or paid
             }
         }
         int[] got = new int[plan.r.inIds.length]; // audit E-16: what this batch already took, handed back if a later input fails
         for (int k = 0; k < plan.r.inIds.length; k++) {
             if (fromBank[k] > 0 && who.getBank().remove(new Item(plan.r.inIds[k], fromBank[k]))) got[k] += fromBank[k];
-            if (shop[k] > 0) { if (!Ledger.Wallet.pay(who, (long) Math.max(1, MarketBrain.value(plan.r.inIds[k])) * shop[k])) { giveBack(plan, who, got, "couldn't get every input for"); return false; } got[k] += shop[k]; need[k] -= shop[k]; }
+            if (shop[k] > 0) { long w85Gp = (long) Math.max(1, MarketBrain.value(plan.r.inIds[k])) * shop[k]; if (!Ledger.Wallet.pay(who, w85Gp)) { giveBack(plan, who, got, W51Coin.GIVE_BACK ? W51Coin.sunk(shop, k - 1) : null, "couldn't get every input for"); return false; } W85Drops.shopPaid(w85Gp); got[k] += shop[k]; need[k] -= shop[k]; } // w85 counter (log only): shop-input gp
+            if (D4 && shop[k] > 0 && W87Shop.d4(plan.r.inIds[k], STAPLES.contains(plan.r.inIds[k]))) W87Shop.paid(who, plan.r.inIds[k], shop[k], (long) Math.max(1, MarketBrain.value(plan.r.inIds[k])) * shop[k]); // w87 D4: reached only after the pay above returned true
             if (need[k] <= 0) continue;
             RESERVED.merge(plan.r.inIds[k], need[k], Integer::sum);
             int took = Ledger.consume(who, plan.r.inIds[k], need[k], "craft");
             got[k] += Math.max(0, took);
-            if (took < need[k]) { giveBack(plan, who, got, "couldn't get every input for"); return false; }
+            if (took < need[k]) { giveBack(plan, who, got, W51Coin.GIVE_BACK ? W51Coin.sunk(shop, k) : null, "couldn't get every input for"); return false; }
         }
+        if (A4S) W86Sinew.bought(plan.r, System.currentTimeMillis(), plan.times); // w86: book strings against the hour, count beef
+        if (W96Dhide.ON) W96Dhide.made(!W5bSkills.CRAFTER2, plan.r.trade, plan.r.inIds, plan.times * plan.r.amount, System.currentTimeMillis()); // w96 fix2: the hour cap counts what was taken
         return true;
     }
 
     /** Audit E-16: inputs already taken (from its bank, a shop or paid for out of stock) go into the artisan's bank, used first next time. */
-    static void giveBack(Plan plan, Player who, int[] got, String why) {
+    static void giveBack(Plan plan, Player who, int[] got, String why) { giveBack(plan, who, got, null, why); }
+    /** W51 bots.coin.giveBack: sunk[k] = units of input k bought from a shop (coins refunded), the rest goes back on the Exchange; null = none known. */
+    static void giveBack(Plan plan, Player who, int[] got, int[] sunk, String why) {
         StringBuilder sb = new StringBuilder();
         for (int k = 0; k < got.length; k++) if (got[k] > 0) {
-            if (!who.getBank().add(new Item(plan.r.inIds[k], got[k]))) Ledger.Wallet.give(who, (long) Math.max(1, MarketBrain.value(plan.r.inIds[k])) * got[k]);
+            if (!who.getBank().add(new Item(plan.r.inIds[k], got[k]))) { if (W51Coin.GIVE_BACK) W51Coin.inputUnplaced(who, plan.r.inIds[k], got[k], sunk == null ? 0 : sunk[k], why); else Ledger.Wallet.give(who, (long) Math.max(1, MarketBrain.value(plan.r.inIds[k])) * got[k]); }
             sb.append(sb.length() > 0 ? ", " : "").append(got[k]).append(" x ").append(new Item(plan.r.inIds[k]).getName());
         }
         if (sb.length() > 0) System.out.println("[Artisans] " + who.getUsername() + " " + why + " " + plan.r.name + "; kept " + sb + " in the bank");
@@ -547,12 +599,14 @@ public final class Artisans implements StartupListener {
                         final java.util.concurrent.CompletableFuture<Plan> f = new java.util.concurrent.CompletableFuture<>();
                         planning = f;
                         final int lvl = skillOf(trade) >= 0 ? bot.getSkills().getStaticLevel(skillOf(trade)) : 99; // its real level (2026-10-20)
-                        PLANNER.execute(() -> { try { f.complete(choose(trade, lvl, branch)); } catch (Throwable t) { f.complete(null); } });
+                        final long purse96 = W96Dhide.ON ? Ledger.Wallet.coins(bot) : -1L; // w96 fix2: the crafter's purse for the d'hide wallet share (off: -1, unused)
+                        PLANNER.execute(() -> { try { f.complete(choose(trade, lvl, branch, purse96)); } catch (Throwable t) { f.complete(null); } });
                         return;
                     }
                     if (!planning.isDone()) return;
                     plan = planning.getNow(null);
                     planning = null;
+                    if (W147_CAP && plan != null) W147Capital.service(bot, plan, now); // w147 (-Dartisans.capital): repay, then a capped loan from the richest artisan (flag off: not reached)
                     if (plan == null || !buyInputs(plan, bot)) {
                         // Nothing to buy on the Exchange: stand at the nearest bank for a while, where gatherers arrive with
                         // hauls (splits and callouts find an artisan within 15 tiles), then try the Exchange again (audit E3).
@@ -604,9 +658,11 @@ public final class Artisans implements StartupListener {
                     if (now < until) return;
                     int forSale = Deals.settleOwed(bot, plan.r.product, plan.r.amount * plan.times); // splits first
                     if (forSale > 0) Ledger.supply(bot, plan.r.product, forSale);
+                    if (DECANT && W98Decant.isRow(plan.r)) Ledger.supply(bot, W98Decant.VIAL, W98Decant.settle(bot.getUsername(), plan.r, plan.times)); // w98: 1 empty vial a batch to bot stock, same path as the product; logs the decant line
                     made += plan.r.amount * plan.times;
+                    if (A4S) W86Sinew.made(plan.r, plan.r.amount * plan.times); // w86: sinewMade / stringMade / xbowMade
                     if (RcRun.ON && trade == Trade.RUNECRAFTING) RcRun.workshopRunes += plan.r.amount * plan.times; // W6 altarLoop: runes from the workshop path (fallbacks and off-table runes)
-                    if (skillOf(trade) >= 0) try { bot.getSkills().addExperience(skillOf(trade), (10.0 + plan.r.level) * plan.times, true); } catch (Throwable ignored) { } // XP like anyone doing the work
+                    if (skillOf(trade) >= 0 && !(DECANT && W98Decant.isRow(plan.r))) try { bot.getSkills().addExperience(skillOf(trade), (10.0 + plan.r.level) * plan.times, true); } catch (Throwable ignored) { } // XP like anyone doing the work
                     System.out.println("[Artisans] " + bot.getUsername() + " put " + plan.r.amount * plan.times + " x " + plan.r.name + " on the GE");
                     if (plan.r.amount * plan.times >= 20) BotChat.news(String.format(BotChat.pick(
                             "%1$s has been hammering out %2$s all morning. The whole street smells of it.",

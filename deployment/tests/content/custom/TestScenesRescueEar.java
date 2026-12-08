@@ -62,12 +62,13 @@ public final class TestScenesRescueEar {
                     String l = lines.get(i);
                     if (!l.matches(".*\\bmill (!=|==) 0.*")) continue;
                     if (l.contains("millTick(now); return;")) continue;                       // exempt: the think dispatcher (the mill job itself)
+                    if (l.contains("void errandsRescued() {")) continue;                       // w53 exempt: the Watchdog reset (not a busy check; bone ends via boneRescued)
                     if (f.equals("Companions.java") && l.contains("AfkTasks.RUNNING.containsKey(key(br.bot)) || PlayerTrades")) continue; // exempt: self-test pick
                     sites++;
                     if (!l.contains("Scenes.Greet.escorting(") || !l.matches(".*\\bbone (!=|==) 0.*") || !l.matches(".*\\bsummon (!=|==) 0.*")) { badN++; miss.append(f).append(':').append(i + 1).append(' '); }
                 }
             }
-            check("11 busy-list grep", badN == 0 && sites >= 11, "sites=" + sites + " missing=" + miss);
+            check("11 busy-list grep", badN == 0 && sites >= 5 /* w53: the 5 real sites on train-86; BRAIN_FIX1 moved the rest into errand() */, "sites=" + sites + " missing=" + miss);
         }
         // P69 #15: a human who logs out is never forget()-ed; stale entries are pruned (they count 0 anyway), live ones kept
         Scenes.RescueTalk.HEARD.clear(); Scenes.RescueTalk.nextPrune = 0;

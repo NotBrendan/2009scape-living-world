@@ -3,6 +3,72 @@
 What shipped, newest first, condensed. Bug numbers refer to a register that is not published; the behaviour is described in
 [bot-behaviour.md](bot-behaviour.md) and [TECHNICAL-REFERENCE.md](TECHNICAL-REFERENCE.md).
 
+## December 2026 (final update before a break)
+
+Development is paused after this release. Everything below is behind its own `-D` switch and
+**off by default**. Switches marked *recommended* are in
+[../deployment/recommended-flags.txt](../deployment/recommended-flags.txt), which grew from 83 to
+187 entries (38 base switches the rest build on, 149 feature switches). The others are in the code
+for anyone who wants to finish testing them; [../research/README.md](../research/README.md) says
+where each one stands.
+
+* **Crafting, Herblore and Smithing:** a leather ladder (`bots.craft.leather`), gem cutting
+  (`bots.craft.gems`), low-level gold jewellery (`bots.craft.w62low`), strung amulets for
+  enchanting (`bots.craft.amulets`), wool and flax spinning (`bots.craft.spinJob`), a small
+  dragonhide keep (`bots.craft.dhideKeep`), potions (`bots.herb.potions`), and smelting fixes
+  (`bots.chains.smeltFix2`, `bots.chains.smeltNudge`). All recommended. Not yet recommended:
+  cleaning their own herbs (`bots.herb.cleanOwn`), more potion rows (`bots.herb.moreRows`), a
+  Herblore floor for bots whose quest reward was skipped (`bots.herb.questFloor`), buying gold bars
+  (`bots.craft.w62low.buy`) and smithing their own bars (`bots.smith.own`).
+* **Skill ladders:** bots step up by level instead of staying on the first method that works.
+  Recommended: fishing from net to shark (`bots.fish.ladder`), bones from plain to big
+  (`bots.prayer.ladder`), Ardougne stalls (`bots.thieve.stalls`), chinchompas
+  (`bots.hunter.chins`), more firemaking spots (`bots.fm.moreSpots`), power woodcutting
+  (`bots.wc.power`) and building in the bot's own house (`bots.con.ladder`). In the code but not
+  yet recommended: `bots.wc.ladder`, `bots.magic.ladder`, `bots.ranged.ladder`,
+  `bots.thieve.ladder`, `bots.slayer.ladder`, longer pickpocket trips (`bots.thieve.tripPicks`) and
+  dragon bones sized to the purse (`bots.prayer.dragonPurse`).
+* **Magic:** superheat inside a spending budget (`bots.magic.superheat`,
+  `bots.magic.superheat.budget`), enchanting priced with the runes a bot already holds
+  (`bots.magic.enchant.heldRunes`, `bots.magic.enchant.fix1`) and a proper teleport animation
+  (`bots.realTeleAnim`) are recommended. Casting for poor bots (`bots.magic.poorCast`), melee
+  bots taking a staff on an off-trip (`bots.magic.offTrip`), larger rune buys
+  (`bots.magic.tripCasts`) and the High Alchemy fixes (`bots.magic.alchAll.fix1`, `.fix2`) are in
+  the code and still open.
+* **Combat and Slayer:** Chaeldar and Duradel (`bots.slayer.chaeldar`, `bots.slayer.duradel`) and
+  a second Defence share (`bots.style.defShare2`) join the recommended set. A master for
+  high-combat bots the ladder leaves out (`bots.slayer.masterFloor`), an earlier defence stance
+  (`bots.stance.defCatch`), longer fight trips (`bots.fight.fullTrip`) and a poison gate
+  (`bots.fight.poisonGate`) are in the code, not recommended.
+* **Artisans:** recipe rows built in code for symbols, grapples, hastas and herblore
+  (`artisans.a1.craft`, `artisans.a1.herb`), crossbow strings and unstrung crossbows
+  (`artisans.sinewString`, `artisans.ubow`), shop-bought sand and soda ash under a cap
+  (`artisans.shopInputs.d4`) and a capped guild loan for artisans with an empty purse
+  (`artisans.capital`). All recommended. Cooking, pottery, combination rune and decanting rows
+  (`artisans.a1.cook`, `.a1.p1b`, `.a1.p3`, `.a1.orbs`, `artisans.decant`) are not.
+* **Coin conservation:** the paths where coins or goods could vanish or appear without a record
+  were closed (`bots.coin.addFail`, `bots.coin.buyInputs`, `bots.coin.giveBack`,
+  `bots.coin.settleStock`, all recommended). Clerk routes that pay stock income back to suppliers
+  (`clerk.sinkRoute`, `clerk.sinkRecycle`) and a boot repair for items priced at 1 coin
+  (`prices.baseRepair`) are in the code and still being tested.
+* **Bot safety:** stranded bots walk or teleport home (`bots.safe.strandedHome`), bank stalls and
+  off-ground positions are recovered (`bots.safe.bankStall`, `bots.safe.offGround`), hunts and jobs
+  a bot cannot reach are gated by level (`bots.hunt.reachGate`, `bots.jobLevelFloor`), and the grid
+  planner reverts itself if rescues climb (`bots.safe.navRevert`). All recommended. Recovery at
+  zero hitpoints (`bots.safe.zeroHpDeath`), a direct Karamja boat (`bots.boat.direct`) and dropping
+  job spots with no route (`bots.jobs.dropNoRoute`) are not.
+* **Realism:** human chat timing (`bots.chat.humanTiming`), staggered logouts
+  (`bots.logoutStagger`) and a stable look between sessions (`bots.stableLook`) are recommended.
+  Friends-list status and private-message replies (`bots.friendsPm`), a daily drop party
+  (`bots.party.drop`) and blessing players' graves (`bots.moments.blessHuman`) are in the code,
+  off.
+* **Stability:** timer-thread reads moved to game-thread snapshots (`bots.sync.*`), weak maps for
+  per-bot memory (`bots.mem.weakMaps`), and a set of small fixes (`bots.fix.*`). Recommended.
+* **Tests:** about 75 new unit tests under `deployment/tests/`, most of which pass with their
+  switch on or off, and seeded-roster options for paired test worlds (`smartbots.seed.rng`).
+* **Docs:** a [research folder](../research/README.md) with 30 open topics and the
+  [testing method](../research/how-we-test.md).
+
 ## Late November 2026
 
 Everything below is behind its own `-D` switch and **off by default**. The recommended set is in

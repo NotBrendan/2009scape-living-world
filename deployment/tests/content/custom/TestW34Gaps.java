@@ -96,7 +96,7 @@ public final class TestW34Gaps {
                 && order(art, "W34Skills.smithSmelts(", "home = trade.spots[RNG.nextInt(trade.spots.length)];") && count(art, "W34Skills.smithSmelts(") == 1);
         check("9 the batch is bought and sold by the unchanged buyInputs / Ledger.supply (no coin made)", count(art, "Ledger.supply(bot, plan.r.product, forSale)") == 1 && count(art, "int took = Ledger.consume(who, plan.r.inIds[k], need[k], \"craft\");") == 1);
 
-        // ---------------------------------------------------------------- fire regexes (results/w34-gaps.md)
+        // ---------------------------------------------------------------- fire regexes (the test notes)
         check("R the three fire regexes match the lines the code prints",
                 Pattern.compile("^\\[W34\\] defShare2 .+ ranged trip on longrange \\(").matcher("[W34] defShare2 Bob 7 ranged trip on longrange (Defence 20, Ranged 31, gap)").find()
                 && sa.contains("W34Skills.longTrip(bot.getUsername(), d34, r34, why34)")

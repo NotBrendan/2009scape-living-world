@@ -218,6 +218,7 @@ public final class BotChat implements StartupListener, TickListener {
                 else if (roll < 55) { String n = someNews(); if (n != null) line = who.flavour(n); }
                 else if (roll < 80) line = Notice.remark(bot, h, who);
                 else line = who.flavour(pick(CREATIVE));
+                if (W49Chat.IN_WORLD) line = W49Chat.inWorld(line, true, who); // w49 bots.chat.inWorld
             }
             if (line == null) continue;
             String bk = bot.getUsername().toLowerCase(Locale.ROOT);
@@ -781,7 +782,7 @@ public final class BotChat implements StartupListener, TickListener {
 
         String unknown() {
             switch (style) {
-                case CHEERY: return pick("Not sure about that one! Ask me where things are, or what they cost.", "Hmm, that's beyond me. Try the website, it knows everything.", "Ooh, no idea! Ask me about prices or places though.");
+                case CHEERY: { String u = pick("Not sure about that one! Ask me where things are, or what they cost.", "Hmm, that's beyond me. Try the website, it knows everything.", "Ooh, no idea! Ask me about prices or places though."); return W49Chat.IN_WORLD ? W49Chat.inWorld(u, true, this) : u; } // w49 bots.chat.inWorld
                 case GRUFF: return pick("No idea. Ask me where something is, or how much it costs.", "Can't help with that.", "Don't know. Don't care much either.");
                 case POSH: return pick("I'm afraid that's outside my expertise. Directions and prices, however...", "One doesn't know everything, dear.", "I couldn't possibly say.");
                 case DREAMY: return pick("What was the question again?", "I was thinking about clouds. Say that again?", "Sorry, I was counting the birds.");
@@ -938,6 +939,7 @@ public final class BotChat implements StartupListener, TickListener {
             if (t.matches(".*\\b(how many (?:people|players)|who's online|whos online|anyone online|is anyone here)\\b.*")) {
                 int humans = 0; for (Player p : Repository.getPlayers()) if (p != null && !p.isArtificial() && p.isActive()) humans++;
                 out.add(humans <= 1 ? "Just you and us locals right now, " + name + "." : humans + " real adventurers about, plus the rest of us.");
+                if (W49Chat.IN_WORLD && humans > 1) { out.set(out.size() - 1, W49Chat.online(humans, name)); W49Chat.fire("inWorld", "'real adventurers'"); } // w49 bots.chat.inWorld
                 return out;
             }
             if (t.matches(".*\\b(what time|the time|time is it)\\b.*")) {
@@ -1134,6 +1136,7 @@ public final class BotChat implements StartupListener, TickListener {
             Integer id = idOf(q);
             if (id == null) {
                 // maybe "yew" for "yew logs", "lobster" for "raw lobster"
+                if (W54Fix.PRICE_LINE) id = W54Fix.priceId(byName, q); else // w54 G21a (-Dbots.fix.priceLine): the first match kept
                 for (String pre : new String[]{"", "raw ", "cooked "}) for (String suf : new String[]{" logs", " ore", " bar", " bones", " hide", " rune"}) {
                     id = byName.get(pre + q + suf); if (id != null) break;
                 }
@@ -1254,7 +1257,11 @@ public final class BotChat implements StartupListener, TickListener {
             m.lastSeen = System.currentTimeMillis();
         }
 
+        /** w59 follow-up (bots.friendsPm): true only while the w59 PM reply runs; topics from PM text are then not kept. */
+        static boolean noTopic; static int noTopicDropped;
+
         static void topic(Player p, String what) {
+            if (noTopic) { noTopicDropped++; return; } // w59 follow-up: a private message's topic never reaches saved memory
             saw(p);
             Met m = get(p);
             if (m != null && what != null && what.length() < 60) { m.lastTopic = what; m.followedUp = false; }
@@ -1506,6 +1513,7 @@ public final class BotChat implements StartupListener, TickListener {
             String k = p.getUsername().toLowerCase(Locale.ROOT), n = p.getUsername();
             if (QUEST_GZ.getOrDefault(k, 0L) > now - 120_000) return;
             String line = pick("gz on the quest", "Gz " + n + "!", "Quest done? Gz!", "gz, " + qp + " qp now", "Nice one, gz", "grats on the quest " + n, "gz! what's next?", "woo, gz");
+            if (W49Chat.TIMING) { line = W49Chat.questLine(n, W49Chat.RNG); W49Chat.fire("questGz", "for " + n); } // w49: no qp number
             for (Player b : Repository.getPlayers()) {
                 if (b == null || b == p || !b.isArtificial() || !b.isActive() || Companions.human(b) || b.getLocation().getZ() != p.getLocation().getZ() || b.getLocation().getDistance(p.getLocation()) > 10) continue;
                 QUEST_GZ.put(k, now);
@@ -1529,6 +1537,7 @@ public final class BotChat implements StartupListener, TickListener {
             for (Player b : Repository.getPlayers()) {
                 if (b == null || !b.isArtificial() || !b.isActive() || b.getLocation().getZ() != p.getLocation().getZ() || b.getLocation().getDistance(p.getLocation()) > 10) continue;
                 CONGRATULATED.put(p.getUsername(), now);
+                if (W49Chat.TIMING) { speak(b, p, Collections.singletonList(W49Chat.levelLine(p.getUsername(), W49Chat.RNG)), 2); W49Chat.fire("levelGz", "for " + p.getUsername()); return; } // w49: no level number
                 speak(b, p, Collections.singletonList(Persona.of(b).flavour(pick("Level " + level + " " + sk + "! Nicely done, " + p.getUsername() + ".", "Was that a level? " + level + " " + sk + ". Not bad at all.", "Congratulations, " + p.getUsername() + ". " + level + " " + sk + " is nothing to sniff at."))), 2);
                 return;
             }

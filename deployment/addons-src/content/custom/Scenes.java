@@ -256,6 +256,7 @@ public final class Scenes implements StartupListener {
             log(lastGreet = (local ? "greet-local " : "greet ") + bot.getUsername() + " -> " + (GUARD ? redact(p) : p.getUsername()) + " at " + HUB + " d=" + (int) Math.round(dist(bot.getLocation(), p.getLocation())));
             try { bot.face(p); } catch (Throwable ignored) { }
             Spectacle.anim(bot, 863); // the wave
+            if (W49Chat.TIMING) { W49Chat.sceneGreet(bot, p, local); return; } // w49 bots.chat.humanTiming: same lines, typed 2-4 s
             say(GREET, bot, pick(GREET_LINES));
             final String point = pointLine(p.getLocation());
             final boolean letGo = local;

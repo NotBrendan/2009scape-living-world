@@ -61,6 +61,11 @@ public final class PrivateWorldAddons implements StartupListener {
     /** audit 10-23 batch14 item3: the buyer's spend today, into and out of ledger.json ("caps"), keyed by its day (America/New_York). */
     @SuppressWarnings("unchecked")
     static void capsTo(org.json.simple.JSONObject c) {
+        if (W54Fix.BUYER_DAY) { synchronized (PrivateWorldAddons.class) { capsTo0(c); } return; } // w54 G21d (-Dbots.fix.buyerDay): the snapshot never mixes the old day and the new
+        capsTo0(c);
+    }
+    @SuppressWarnings("unchecked")
+    private static void capsTo0(org.json.simple.JSONObject c) {
         LocalDate d = spentDay; if (d == null) return;
         org.json.simple.JSONObject per = new org.json.simple.JSONObject();
         for (Map.Entry<Integer, Integer> e : spentToday.entrySet()) per.put(String.valueOf(e.getKey()), e.getValue());
@@ -126,6 +131,7 @@ public final class PrivateWorldAddons implements StartupListener {
         TIMER.schedule(new TimerTask() {
             @Override
             public void run() {
+                if (W57Sync.SPAWN) { W57Sync.spawnOnGame(spawn); return; } // w57 bots.sync.spawn (G5.1): made on the game thread
                 try {
                     spawn.run();
                 } catch (Throwable t) {
@@ -139,9 +145,11 @@ public final class PrivateWorldAddons implements StartupListener {
     private static void buyPlayerOffers() {
         LocalDate today = LocalDate.now(DAY_ZONE);
         if (!today.equals(spentDay)) {
+            if (W54Fix.BUYER_DAY) { synchronized (PrivateWorldAddons.class) { spentToday.clear(); spentAll = 0; spentDay = today; } W54Fix.buyerRolls++; } else { // w54 G21d: zeroed before the day moves, under capsTo's lock
             spentToday.clear();
             spentDay = today;
             spentAll = 0;
+            }
         }
         long now = System.currentTimeMillis();
         for (GrandExchangeOffer offer : GrandExchange.Companion.getValidOffers()) {

@@ -110,7 +110,7 @@ public final class TestW8Rc {
 
         // W: wiring, flags off = train-62
         check("W SA: rcRow field; JOBS row only in its own static block under RcRuns.ON",
-                all(sa, "boolean rcRow; // W8", "static { if (RcRuns.ON) JOBS.add(RcRuns.row()); }") && count(sa, "RcRuns.row()") == 1);
+                all(sa, "boolean rcRow; // W8", "static { if (Boolean.getBoolean(\"bots.rc.runs\") && RcRuns.ON) JOBS.add(RcRuns.row()); }") && count(sa, "RcRuns.row()") == 1);
         check("W SA chooseJob: the rcRow check is first in the loop and continues (other jobs untouched)",
                 all(sa, "for (Job j : JOBS) {\r\n                if (j.rcRow) { double rs = RcRuns.score(this, j, combat, broke, RNG, nowMs); if (rs > bestScore) { bestScore = rs; best = j; } continue; }",
                         "\r\n                if (!reachable(j)) continue; // behind a quest"));
@@ -119,8 +119,8 @@ public final class TestW8Rc {
                         "if (agiStep >= 0) { agilityTick(now); return; }\r\n            if (rcRun != null) { RcRuns.tick(this, now); return; }") && count(sa, "RcRuns.") == 6);
         check("W RcRuns: the quest rule is built lazily (reading RcRuns.ON never class-inits Gates)", !rr.contains("static final Gates.Rule") && rr.contains("if (quest == null) quest = Gates.quest(\"RUNE_MYSTERIES\""));
         check("W Gates: the W6 line still gates only W6 rows; the W8 line only under altarLoop2 or rc.runs",
-                all(ga, "if (RcRun.ON) for (RcRun.Route r : RcRun.ROUTES) { if (!r.w6) continue; int[] b = r.room();",
-                        "if (RcRun.LOOP2 || RcRuns.ON) for (RcRun.Route r : RcRun.ROUTES) if (RcRun.gateNew(r, RcRun.ON, RcRun.LOOP2, RcRun.SECOND, RcRuns.ON, RcRuns.ALTARS))"));
+                all(ga, "if (Boolean.getBoolean(\"artisans.altarLoop\") && RcRun.ON) for (RcRun.Route r : RcRun.ROUTES) { if (!r.w6) continue; int[] b = r.room();",
+                        "if (Boolean.getBoolean(\"artisans.altarLoop2\") && RcRun.LOOP2 || Boolean.getBoolean(\"bots.rc.runs\") && RcRuns.ON) for (RcRun.Route r : RcRun.ROUTES) if (RcRun.gateNew(r, RcRun.ON, RcRun.LOOP2, RcRun.SECOND, RcRuns.ON, RcRuns.ALTARS))"));
         check("W MarketBrain: [RC2] hourly line on its own timer only with altarLoop2 or rc.runs",
                 all(mb, "if (RcRun.LOOP2 || RcRuns.ON) TIMER.schedule(new TimerTask() { @Override public void run() { try { System.out.println(RcRuns.line()); }"));
         check("W RcRun: the runecrafter's batches use LIST (== ALTARS with altarLoop2 off)", all(rc, "Route r = route(plan.r.product, plan.r.inIds, LIST);") && !rc.contains("route(plan.r.product, plan.r.inIds, ALTARS)"));

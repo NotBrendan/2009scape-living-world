@@ -71,7 +71,7 @@ final class W3Skills {
         if (arrowFix && "fletching".equalsIgnoreCase(trade) && arrowChain(inputId)) return 0;
         return keepInput;
     }
-    static int keep(String trade, int inputId, int keepInput) { int k = keep(HERB_FIX, ARROW_FIX, trade, inputId, keepInput); if (k != keepInput) keepZero++; return k; }
+    static int keep(String trade, int inputId, int keepInput) { int k = keep(HERB_FIX, ARROW_FIX, trade, inputId, keepInput); if (k != keepInput) keepZero++; if (W96Dhide.ON) k = W96Dhide.keep(W5bSkills.CRAFTER2, trade, inputId, k); return k; } // w96 (-Dbots.craft.dhideKeep): small reserve for dragonhide/leather (off: unchanged)
 
     /**
      * A shop staple (vial of water; eye of newt with the fix) never limits a herblore plan: buyInputs buys what the
@@ -236,6 +236,6 @@ final class W3Skills {
                 + " wwSeeded=" + wwSeeded + " wwAlready=" + wwAlready + " thieveDamped=" + thieveDamped + " logFloored=" + logFloored + " sharePicks=" + sharePicks + (SHARE_ON ? " brokeKept=" + brokeKept : "")
                 + " thieveShare=" + String.format(java.util.Locale.ROOT, "%.2f", thieveNow) + " logShare=" + String.format(java.util.Locale.ROOT, "%.2f", logNow)
                 + " cheapOpened=" + cheapOpened + " cheapBought=" + cheapBought + " restockArrows=" + restockArrows + " restockRunes=" + restockRunes + " restockBows=" + restockBows + " restockNone=" + restockNone
-                + " plankRolls=" + plankRolls + " plankNoLogs=" + plankNoLogs + " agiVisits=" + agiVisits + " agiLaps=" + agiLapsRun;
+                + " plankRolls=" + plankRolls + " plankNoLogs=" + plankNoLogs + " agiVisits=" + agiVisits + " agiLaps=" + agiLapsRun + W96Dhide.tail(); // w96: suffix only with -Dbots.craft.dhideKeep
     }
 }

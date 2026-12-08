@@ -63,7 +63,7 @@ public final class TestP41Greet {
         g.save(m); g.save(m);
         check("7 io error counted", g.ioErrors == 2 && g.saves == 0, "io=" + g.ioErrors + " saves=" + g.saves);
 
-        check("8 default flag off", !GreetStore.flag(), "scenes.greetPersist=" + System.getProperty("scenes.greetPersist"));
+        check("8 flag matches -Dscenes.greetPersist (off by default)", GreetStore.flag() == "true".equalsIgnoreCase(System.getProperty("scenes.greetPersist")), "scenes.greetPersist=" + System.getProperty("scenes.greetPersist")); // w53: branch on the flag (live)
 
         System.out.println("[TestP41Greet] SUMMARY " + pass + " pass, " + fail + " fail");
         System.out.println("[TestP41Greet] DONE");

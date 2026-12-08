@@ -35,7 +35,7 @@ public final class TestSafeRetreat {
     }
 
     public static void main(String[] a) throws Exception {
-        boolean on = a.length > 0 && a[0].equals("on");
+        boolean on = Boolean.getBoolean("bots.fight.safeRetreat") || a.length > 0 && a[0].equals("on"); // w53: the -D flag decides (run-units passes a path); "on" arg kept for old runs
         check("D flag " + (on ? "on" : "off"), FightRules.SAFE_RETREAT == on && FightRules.SAFE_MAX == 200);
 
         boolean offOk = true;

@@ -638,7 +638,7 @@ final class QuestSteps {
             long price = (long) Math.max(1, MarketBrain.value(itemId)) * need;
             if (!Ledger.Wallet.pay(p, price)) { if (Watchdog.FAIL_ON && Watchdog.traced(p)) try { Failures.Econ.fee(p, "quest-shop", price); } catch (Throwable ignored) { } return fail("can't afford " + need + " x " + itemId + " (" + price + " gp) at " + shop); } // batch 19c (design 4.7): logged only
             QuestRunner.makeRoom(p, QuestRunner.slotsFor(p, itemId, need)); // p46: a stackable needs one slot at most
-            for (int i = 0; i < need; i++) p.getInventory().add(new Item(itemId));
+            if (W51Coin.ADD_FAIL) W51Coin.packOr(p, itemId, need, "quest shop"); else for (int i = 0; i < need; i++) p.getInventory().add(new Item(itemId)); // w51 follow-up (-Dbots.coin.addFail)
             r.log("  bought " + need + " x " + MarketBrain.name(itemId) + " at " + shop + " for " + price + " gp");
             return St.DONE;
         }

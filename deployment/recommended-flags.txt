@@ -1,24 +1,91 @@
-# Recommended feature switches: the full skill, Slayer, Summoning and economy behaviour, tested together.
+# Recommended feature switches: the full skill, Slayer, Summoning, artisan and economy behaviour, tested together.
 # Every one is off by default, so a fresh server behaves like the older releases until you turn them on.
 # One switch name per line; each becomes -D<name>=true on the java command line. To pass them all (Linux/macOS):
 #   java $(sed -n 's/^\([a-z][A-Za-z0-9.]*\)$/-D\1=true/p' deployment/recommended-flags.txt) -cp overlay:server.jar core.Server
-# Turn them on as a set: several build on each other (the bots.slayer.* and clerk.* families, bots.farming.v2 on bots.farming).
-# Left out on purpose: test-only switches (smartbots.seed.*, scen.*, test.*), which refuse to run on a normal server anyway.
+# Turn them on as a set: many build on each other (bots.slayer.* needs bots.slayer, bots.summoning.* needs
+# bots.summoning, the clerk.* family works together, and most *.fixN switches patch the switch they are named after).
+# Left out on purpose: test-only switches (smartbots.seed.*, scen.*, test.*), which refuse to run on a normal server anyway,
+# and switches that were still in testing when the project paused (see research/README.md).
+#
+# Part 1: base switches the rest build on (38). Reach fixes, Slayer and quest fixes, pathing and clerk basics.
+bots.bootSpread
+bots.brokeJob
+bots.chains
+bots.fight.fleeBreak
+bots.fight.foodGate
+bots.nameGuard
+bots.slayer
+bots.slayer.openCheck
+bots.slayer.park
+bots.slayer.touches
+bots.summoning.fun
+bots.summoning.mood
+clerk.bootGrace
+coinwatch.fleetHigh
+hubs.thermostat
+hunt.skipUnreachable
+nav.guardIgnoreUnreachable
+nav.p73Fix
+nav.p82Fix
+nav.p84Fix
+nav.p89Fix
+nav.p90Fix
+nav.p91Fix
+nav.strandHome
+quest.arravFix
+quest.ernestFix
+quest.goblinFix
+quest.keepQuestItems
+quest.p88Fix
+quest.piratesFix
+quest.princeAliFix
+quest.romeoFix
+quest.wolfWhistle
+reach
+resources.skipPockets
+scenes.greetGuard
+scenes.greetPersist
+scenes.rescueEar
+#
+# Part 2: feature switches (149). Each passed paired on/off test runs before it was added here.
+artisans.a1.craft
+artisans.a1.herb
 artisans.arrowFix
+artisans.capital
 artisans.herbFix
 artisans.herbSupply
+artisans.shopInputs.d4
+artisans.sinewString
 artisans.smithSmelt
+artisans.ubow
 bots.agility.barb
 bots.agility.laps
 bots.attack.spec
 bots.brokeJob.zeroSkip
 bots.buildBias
 bots.chains.smeltFix
+bots.chains.smeltFix2
+bots.chains.smeltNudge
+bots.chat.humanTiming
+bots.coin.addFail
+bots.coin.buyInputs
+bots.coin.giveBack
+bots.coin.settleStock
 bots.con.hotspot
+bots.con.ladder
 bots.cook.burn
 bots.cook.fire
+bots.craft.amulets
+bots.craft.amulets.fix1
+bots.craft.dhideKeep
+bots.craft.gems
+bots.craft.leather
+bots.craft.spinJob
+bots.craft.spinJob.fix1
+bots.craft.w62low
 bots.farming
 bots.farming.fix1
+bots.farming.herbRun
 bots.farming.herbs2
 bots.farming.trees
 bots.farming.trees.run
@@ -29,29 +96,62 @@ bots.fight.safeRetreat
 bots.fire.line
 bots.fish.guild
 bots.fish.guild2
+bots.fish.ladder
 bots.fish.shark
+bots.fix.hubFlat
+bots.fix.huntEmpty
+bots.fix.p84First
+bots.fix.priceLine
+bots.fix.wolfRetry
 bots.fletch.arrows
 bots.fletch.own
+bots.fm.moreSpots
+bots.herb.potions
+bots.hunt.reachGate
 bots.hunter
+bots.hunter.chins
+bots.jobLevelFloor
 bots.jobShare
 bots.kara.dockWalk
 bots.kit.amulets
 bots.kitAboveRune
+bots.logoutStagger
 bots.magic.alchAll
 bots.magic.anyStaff
 bots.magic.enchant
+bots.magic.enchant.fix1
+bots.magic.enchant.heldRunes
+bots.magic.superheat
+bots.magic.superheat.budget
 bots.magic.tele
+bots.mem.weakMaps
 bots.mine.guild
+bots.mine.guild2
 bots.mine.power
 bots.plankFix
 bots.plankTypes
+bots.prayer.ladder
+bots.prayer.logFix
 bots.prayer.stat
+bots.prayerRun
 bots.ranged.kit2
 bots.ranged.melee
 bots.rc.natureLaw
+bots.realTeleAnim
+bots.safe.askRate
+bots.safe.bankStall
+bots.safe.blessGrave
+bots.safe.navRevert
+bots.safe.offGround
+bots.safe.partner
+bots.safe.routeIdx
+bots.safe.strandedHome
+bots.safe.strandedHome.free
 bots.slayer.bankFirst
 bots.slayer.batsFix
 bots.slayer.capFix
+bots.slayer.chaeldar
+bots.slayer.duradel
 bots.slayer.fix6
 bots.slayer.fix7
 bots.slayer.fix8
@@ -63,8 +163,10 @@ bots.slayer.settleFirst
 bots.slayer.vannaka
 bots.slayer.vannakaDoor
 bots.slayer.vannakaHunts
+bots.stableLook
 bots.stancePlan
 bots.style.defShare
+bots.style.defShare2
 bots.style.restock
 bots.summoning
 bots.summoning.bob
@@ -73,7 +175,15 @@ bots.summoning.fix5
 bots.summoning.heal
 bots.summoning.wwQuest
 bots.summoning.wwSeed
+bots.sync.heat
+bots.sync.market
+bots.sync.nav
+bots.sync.routes
+bots.sync.spawn
 bots.thieve.ardy
+bots.thieve.stalls
+bots.watchdog.spotCooldown
+bots.wc.power
 bots.wc.trees2
 bots.weaponByFoe
 clerk.bandBudget
@@ -87,3 +197,6 @@ market.exportPay
 nav.freeExit
 nav.p93Fix
 quest.p92Fix
+#
+# Tuned values used together with this set on a world of about 100 bots (optional; these take a number, so add them by hand):
+#   -Dbots.magic.superheat.ceilX=1.6 -Dclerk.bandDayRounds=24 -Dclerk.bandDiv=1 -Dclerk.roundCap=60000 -Dcoinwatch.ref=250000 -Dquest.p92Fix.cap=2
