@@ -20,6 +20,7 @@ AI service and nothing to pay for.
 | Coverage | About 37% of a real 2009 player's range on average, against a 55% goal ([chart](#how-far-along-it-is)) |
 | Switches | 190 recommended; the start script turns them all on, plain `java` leaves them off |
 | Needs | Stock 2009scape `server.jar`, JDK 11 or newer, no outside services |
+| Server size | 2 cores and 4 GB of RAM ran about 100 bots; more is untested ([details](INSTALL.md#server-size)) |
 
 **Jump to:** [Quick start](#quick-start) - [What the bots do](#what-the-bots-do) -
 [How far along it is](#how-far-along-it-is) - [Open work](#open-work-where-to-help) -

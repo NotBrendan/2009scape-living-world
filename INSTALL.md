@@ -13,6 +13,42 @@ classpath separator is `;` instead of `:`.
 * JDK 11 or newer (`javac`). Tested with 21.
 * Your server's `server.jar` and its `data/` folder.
 
+### Server size
+
+Measured on the test world this was developed on, with the recommended switches on and about
+100 bots (90 adventurers and 12 high tier, plus 11 artisans, 4 travelling traders and 8 town
+locals), after several hours of uptime:
+
+| | Test world | What it used |
+| --- | --- | --- |
+| CPU | 2 virtual cores (older Intel Xeon class) | about 17% of one core on average; load average under 0.2 |
+| Memory | 4 GB | the Java process held about 2.5 GB with `-Xmx2g` |
+| Game tick | 600 ms budget | slowest step the server logged in a typical hour: 150 to 470 ms; none over 1 second |
+| Disk | 38 GB | about 5.5 GB used in total, including the operating system |
+
+So a small 2-core, 4 GB virtual server is enough for the default population. 4 GB is close to the
+floor: the Java process alone takes about 2.5 GB, so do not share the box with anything heavy.
+
+**More than about 100 bots has not been tested.** The count is set with `-Dsmartbots.count`
+(default 90) and `-Dsmartbots.high` (default 10). If you raise them, treat this as a starting
+point, not a promise:
+
+* **Memory first.** Give the server more heap through `JAVA_OPTS` (for example `-Xmx3g` for around
+  150 bots, `-Xmx4g` for around 200) and have about 2 GB of RAM free on top of the heap.
+* **Then the tick.** Each bot does its thinking inside the 600 ms game tick. Watch the console for
+  the server's `took N ms` lines; if they regularly pass 600 ms the world will feel laggy for players and
+  you have too many bots for the CPU. A faster core helps more than more cores.
+* **The money values assume about 100 bots.** The tuned numbers at the end of
+  [deployment/recommended-flags.txt](deployment/recommended-flags.txt) (`coinwatch.ref`,
+  `clerk.roundCap` and the rest) were set for that population. With more bots the coin alarm will
+  read high and the clerk's budget will be thin, so raise them in proportion and watch the
+  `[CoinWatch]` lines for a day.
+* **Crowding.** Training spots, shops and the Grand Exchange were balanced by watching about 100
+  bots. More bots means more competition for the same rocks, trees and monsters, so expect more
+  idle walking before you see more activity.
+
+Add bots in steps (for example 25 at a time) and give each step a day before the next.
+
 ## 2. Build the overlay
 
 From the repo root:
