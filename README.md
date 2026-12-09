@@ -26,9 +26,9 @@ AI service and nothing to pay for.
 [How it works](#how-it-works) - [Docs](#reading-on)
 
 > **Before you start:** the newer behaviour is behind switches that are off by default, so a fresh
-> install starts with the older, simpler bots. Turn on the recommended switches (step 6 of the
-> [Quick start](#quick-start)) to get everything described on this page. Not affiliated with or
-> endorsed by Jagex or the 2009scape project.
+> install started by hand runs the older, simpler bots. The start scripts (step 6 of the
+> [Quick start](#quick-start)) turn the recommended set on, which is everything described on this
+> page. Not affiliated with or endorsed by Jagex or the 2009scape project.
 
 ## Quick start
 
@@ -38,9 +38,10 @@ AI service and nothing to pay for.
 3. Copy `deployment/seed/data/*` into the server's `data/` folder.
 4. Start the server with `overlay` ahead of `server.jar` on the classpath.
 5. Watch for `[SmartAdv]`, `[Artisans]` and `[Watchdog]` lines on the console.
-6. Turn on the recommended switches in
-   [deployment/recommended-flags.txt](deployment/recommended-flags.txt) (the file has a one-line
-   command). Without them you get the older, simpler bots.
+6. Start it with `deployment/start-server.sh` (or `deployment\start-server.bat` on Windows) from
+   the server folder. That turns on all 190 recommended switches in
+   [deployment/recommended-flags.txt](deployment/recommended-flags.txt). Add `--plain` for the
+   older, simpler bots with every switch off.
 
 Every step with the exact commands and every flag is in [INSTALL.md](INSTALL.md).
 

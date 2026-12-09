@@ -127,7 +127,17 @@ or `quest.`) is all off by default.
 [deployment/recommended-flags.txt](deployment/recommended-flags.txt) lists the 190 recommended
 switches in two parts: 38 base switches the rest build on (for example `reach`, `bots.slayer` and
 the quest fixes) and 152 feature switches. Pass them as a set, because many build on each other.
-On Linux or macOS:
+The easiest way is the start script, run from the server folder (the one with `server.jar` and
+`overlay/`). It passes the whole set plus the tuned values below:
+
+```bash
+bash /path/to/repo/deployment/start-server.sh            # recommended set (Linux, macOS, Git Bash)
+bash /path/to/repo/deployment/start-server.sh --plain    # every switch off
+```
+
+On Windows use `deployment\start-server.bat` the same way (`--plain` and `--no-tuned` work there
+too). Set `JAVA_OPTS` to change the memory (default `-Xmx2g`). To build the command yourself on
+Linux or macOS:
 
 ```bash
 java -Xmx2g $(sed -n 's/^\([a-z][A-Za-z0-9.]*\)$/-D\1=true/p' deployment/recommended-flags.txt) -cp overlay:server.jar core.Server
