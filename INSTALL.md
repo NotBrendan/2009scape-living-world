@@ -124,6 +124,14 @@ All switches are `-D` system properties on the `java` command line. The defaults
 
 The newer behaviour (names starting `bots.`, `artisans.`, `clerk.`, `coinwatch.`, `market.`, `nav.`
 or `quest.`) is all off by default.
+
+Why off by default: the add-ons are meant to drop onto someone's existing 2009scape world, so on
+their own they change nothing until you choose to. Each switch was also built and tested as a
+separate experiment (paired runs with the switch on and off, then a live trial), and some still
+had to be turned back off after going live. Keeping each one separate means that if a behaviour
+misbehaves on your world, you turn just that switch off instead of losing the rest. The start
+script below is the one-step way to get the whole recommended set.
+
 [deployment/recommended-flags.txt](deployment/recommended-flags.txt) lists the 190 recommended
 switches in two parts: 38 base switches the rest build on (for example `reach`, `bots.slayer` and
 the quest fixes) and 152 feature switches. Pass them as a set, because many build on each other.

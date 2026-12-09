@@ -18,17 +18,19 @@ AI service and nothing to pay for.
 | Status | Paused after the December 2026 release; runs as it is |
 | Bots | About 100, training all 24 skills |
 | Coverage | About 37% of a real 2009 player's range on average, against a 55% goal ([chart](#how-far-along-it-is)) |
-| Switches | 190 recommended, all off by default |
+| Switches | 190 recommended; the start script turns them all on, plain `java` leaves them off |
 | Needs | Stock 2009scape `server.jar`, JDK 11 or newer, no outside services |
 
 **Jump to:** [Quick start](#quick-start) - [What the bots do](#what-the-bots-do) -
 [How far along it is](#how-far-along-it-is) - [Open work](#open-work-where-to-help) -
 [How it works](#how-it-works) - [Docs](#reading-on)
 
-> **Before you start:** the newer behaviour is behind switches that are off by default, so a fresh
-> install started by hand runs the older, simpler bots. The start scripts (step 6 of the
-> [Quick start](#quick-start)) turn the recommended set on, which is everything described on this
-> page. Not affiliated with or endorsed by Jagex or the 2009scape project.
+> **Before you start:** the newer behaviour is behind switches that are off in the code, so a
+> server started with a plain `java` command runs the older, simpler bots. The start scripts (step 6
+> of the [Quick start](#quick-start)) turn the recommended set on, which is everything described on
+> this page. Why off in the code: each switch was built and tested as its own experiment, adding
+> the add-ons to an existing world changes nothing until you choose to, and if one behaviour
+> misbehaves on your world you can turn just that one off. Not affiliated with or endorsed by Jagex or the 2009scape project.
 
 ## Quick start
 
@@ -97,7 +99,7 @@ This is the last update before the break. The full list is in
 ## Open work: where to help
 
 Everything that was started and not finished is written up in **[research/](research/README.md)**:
-30 topic pages, each with what was found, why it is not done, what to try next and how you would
+31 topic pages, each with what was found, why it is not done, what to try next and how you would
 know it works. [research/how-we-test.md](research/how-we-test.md) explains the testing method in
 plain terms. These eight would move the game the most:
 
