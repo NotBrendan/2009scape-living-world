@@ -26,11 +26,15 @@ AI service and nothing to pay for.
 [How it works](#how-it-works) - [Docs](#reading-on)
 
 > **Before you start:** the newer behaviour is behind switches that are off in the code, so a
-> server started with a plain `java` command runs the older, simpler bots. The start scripts (step 6
+> server started with a plain `java` command runs the older, simpler bots. The start scripts (step 4
 > of the [Quick start](#quick-start)) turn the recommended set on, which is everything described on
-> this page. Why off in the code: each switch was built and tested as its own experiment, adding
-> the add-ons to an existing world changes nothing until you choose to, and if one behaviour
-> misbehaves on your world you can turn just that one off. Not affiliated with or endorsed by Jagex or the 2009scape project.
+> this page.
+>
+> **Why off in the code?** Each switch was built and tested as its own experiment, adding the
+> add-ons to an existing world changes nothing until you choose to, and if one behaviour misbehaves
+> on your world you can turn just that one off.
+
+Not affiliated with or endorsed by Jagex or the 2009scape project.
 
 ## Quick start
 
@@ -38,12 +42,12 @@ AI service and nothing to pay for.
    overlay replaces two Grand Exchange classes, so a very different server may not match).
 2. Compile `deployment/addons-src` against your `server.jar` into a folder called `overlay`.
 3. Copy `deployment/seed/data/*` into the server's `data/` folder.
-4. Start the server with `overlay` ahead of `server.jar` on the classpath.
-5. Watch for `[SmartAdv]`, `[Artisans]` and `[Watchdog]` lines on the console.
-6. Start it with `deployment/start-server.sh` (or `deployment\start-server.bat` on Windows) from
-   the server folder. That turns on all 190 recommended switches in
+4. Start it from the server folder with `deployment/start-server.sh` (or
+   `deployment\start-server.bat` on Windows). The script puts `overlay` ahead of `server.jar` and
+   turns on all 190 recommended switches in
    [deployment/recommended-flags.txt](deployment/recommended-flags.txt). Add `--plain` for the
    older, simpler bots with every switch off.
+5. Watch for `[SmartAdv]`, `[Artisans]` and `[Watchdog]` lines on the console.
 
 Every step with the exact commands and every flag is in [INSTALL.md](INSTALL.md).
 
@@ -125,7 +129,7 @@ Everything hooks in through the server's own `StartupListener` and `Pulse` mecha
 never modified.
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph HOST["Your game host"]
     direction TB
     JVM["java -cp overlay:server.jar core.Server"]

@@ -6,7 +6,7 @@ well-tested pull request is the easiest kind to say yes to.
 
 ## Where to start
 
-* **Pick up open work.** [research/README.md](research/README.md) lists 30 topics that were
+* **Pick up open work.** [research/README.md](research/README.md) lists 31 topics that were
   researched and not finished, ordered by where help counts most. Each page says what was found,
   why it is not done and what to try next.
 * **Report what you see.** If you run the add-ons and a bot does something odd, an issue with the
