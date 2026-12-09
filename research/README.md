@@ -37,10 +37,10 @@ try next, and how you would know it works.
 | [poor-bots-casting-magic.md](poor-bots-casting-magic.md) | Let bots with small purses cast, under a spending cap | partly done | passed; refused at the safety step, stays off |
 | [price-table-one-coin-items.md](price-table-one-coin-items.md) | 85 items are priced at 1 coin, which blinds every value check | partly done | fix built, being tested |
 | [glass-chain.md](glass-chain.md) | Bots blow molten glass to get from Crafting 5 to 10 | partly done | built, needs a six-hour test |
-| [slayer-ladder-and-master-floor.md](slayer-ladder-and-master-floor.md) | A master for low-combat bots; gear for higher masters | partly done | ladder passed twice, cleared to go live; master floor parked |
+| [slayer-ladder-and-master-floor.md](slayer-ladder-and-master-floor.md) | A master for low-combat bots; gear for higher masters | partly done | ladder passed twice, not shipped (held on the last day); master floor parked |
 | [runecrafting-altar-loop.md](runecrafting-altar-loop.md) | The rune maker never plans a batch, and the earth trip stalls | partly done | both fixes passed world tests; the base loop is not on yet |
-| [pickpocket-trips.md](pickpocket-trips.md) | Pickpocket trips ended after one pocket; sized to ten under an hourly coin cap | partly done | passed twice, cleared, not yet on |
-| [defence-stance.md](defence-stance.md) | Balanced bots take the defence stance sooner so Defence catches up with Attack | partly done | passed twice, cleared to go live |
+| [pickpocket-trips.md](pickpocket-trips.md) | Pickpocket trips ended after one pocket; sized to ten under an hourly coin cap | partly done | passed twice, not yet on |
+| [defence-stance.md](defence-stance.md) | Balanced bots take the defence stance sooner so Defence catches up with Attack | partly done | passed twice; live for three hours, overshot (Defence share 60%), switched off; larger gap (7-8) or a share cap, then retry |
 | [herblore-quest-floor.md](herblore-quest-floor.md) | Bots with the quest done but Herblore 1 never make a potion; a one-time xp top-up fixes it | partly done | passed twice, switched on |
 | [boat-to-karamja.md](boat-to-karamja.md) | Bots fail to board the Karamja boat; the direct-fare fix works but its test was set up wrong | partly done | built, being tested |
 | [buying-food-on-a-small-purse.md](buying-food-on-a-small-purse.md) | The food ladder never fires for live purses; a part buy sized to a fifth of the purse | partly done | built, test pending |

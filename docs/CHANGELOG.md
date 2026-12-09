@@ -8,7 +8,7 @@ What shipped, newest first, condensed. Bug numbers refer to a register that is n
 Development is paused after this release. Everything below is behind its own `-D` switch and
 **off by default**. Switches marked *recommended* are in
 [../deployment/recommended-flags.txt](../deployment/recommended-flags.txt), which grew from 83 to
-187 entries (38 base switches the rest build on, 149 feature switches). The others are in the code
+190 entries (38 base switches the rest build on, 152 feature switches). The others are in the code
 for anyone who wants to finish testing them; [../research/README.md](../research/README.md) says
 where each one stands.
 
@@ -40,6 +40,14 @@ where each one stands.
   high-combat bots the ladder leaves out (`bots.slayer.masterFloor`), an earlier defence stance
   (`bots.stance.defCatch`), longer fight trips (`bots.fight.fullTrip`) and a poison gate
   (`bots.fight.poisonGate`) are in the code, not recommended.
+* **Last live test (8 December):** a capital switch and four behaviour switches (a cooking job, a
+  quest-floor fix, a watch fix and a defensive-stance fix) were turned on in the live test world.
+  The defensive-stance switch (`bots.stance.defCatch`) was turned off again three hours later
+  because its pre-set limits tripped. It is **not recommended**; it needs a larger gap or a cap on
+  the Defence share before it is retested. The Slayer ladder (`bots.slayer.ladder`) is in the code
+  but was not turned on: it was held back because of the defensive-stance roll-back.
+  The other three (`artisans.a1.cook`, `bots.herb.questFloor`, `bots.hunter.watchFix`) ran clean
+  after the restart and are now in the recommended list.
 * **Artisans:** recipe rows built in code for symbols, grapples, hastas and herblore
   (`artisans.a1.craft`, `artisans.a1.herb`), crossbow strings and unstrung crossbows
   (`artisans.sinewString`, `artisans.ubow`), shop-bought sand and soda ash under a cap

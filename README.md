@@ -13,9 +13,17 @@ quests, avoid danger, join crews, take breaks and get themselves unstuck.
 The bots are plain server classes loaded ahead of an unmodified `server.jar`. There is no outside
 AI service and nothing to pay for.
 
-**Jump to:** [Quick start](#quick-start) · [What the bots do](#what-the-bots-do) ·
-[How far along it is](#how-far-along-it-is) · [Open work](#open-work-where-to-help) ·
-[How it works](#how-it-works) · [Docs](#reading-on)
+| At a glance | |
+| --- | --- |
+| Status | Paused after the December 2026 release; runs as it is |
+| Bots | About 100, training all 24 skills |
+| Coverage | About 37% of a real 2009 player's range on average, against a 55% goal ([chart](#how-far-along-it-is)) |
+| Switches | 190 recommended, all off by default |
+| Needs | Stock 2009scape `server.jar`, JDK 11 or newer, no outside services |
+
+**Jump to:** [Quick start](#quick-start) - [What the bots do](#what-the-bots-do) -
+[How far along it is](#how-far-along-it-is) - [Open work](#open-work-where-to-help) -
+[How it works](#how-it-works) - [Docs](#reading-on)
 
 > **Before you start:** the newer behaviour is behind switches that are off by default, so a fresh
 > install starts with the older, simpler bots. Turn on the recommended switches (step 6 of the
@@ -61,7 +69,7 @@ skill; the gap between bar and mark is the open work.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/skills-vs-target-dark.svg">
-  <img alt="Bar chart: estimated share of each skill the bots cover compared with a real 2009 player, recommended switches on. Highest Mining 67% (goal 75%), Hitpoints 62% (75%), Fishing 57% (70%), Attack 55% (70%). Lowest Construction 7% (25%), Hunter 8% (30%), Runecrafting 19% (45%), Herblore 21% (45%). Mean 36.8% against a 54.6% goal." src="docs/img/skills-vs-target-light.svg" width="820">
+  <img alt="Bar chart: estimated share of each skill the bots cover compared with a real 2009 player, recommended switches on, as of 8 December 2026. Highest Mining 67% (goal 75%), Hitpoints 62% (75%), Fishing 57% (70%), Attack 55% (70%). Lowest Construction 7% (25%), Hunter 8% (30%), Runecrafting 19% (45%), Herblore 21% (45%). Mean 36.8% against a 54.6% goal." src="docs/img/skills-vs-target-light.svg" width="820">
 </picture>
 
 ### What's new in this release (December 2026)
@@ -83,7 +91,7 @@ This is the last update before the break. The full list is in
   closed one by one.
 * **Safer and more human:** stranded bots get home, chat replies have human timing, logouts are
   staggered, and a bot's look stays the same between sessions.
-* **187 recommended switches**, up from 83, each tested in paired runs with the switch on and off.
+* **190 recommended switches**, up from 83, each tested in paired runs with the switch on and off.
 
 ## Open work: where to help
 
@@ -155,16 +163,16 @@ stateDiagram-v2
 
 ```mermaid
 flowchart LR
-  G[Gatherer banks a haul] --> D{buyer within reach?}
-  D -- artisan nearby --> S[Split: artisan takes it,<br/>owes a share of the product]
-  D -- a bot wants it --> C[Callout: bot buyer pays<br/>near the guide price]
-  D -- player haggles --> H[Deal at or above 96 percent,<br/>counter, or final offer]
-  D -- nobody --> L[Ledger: Exchange stock]
-  L -->|bought| CR[Wallet credits the supplier]
-  L -->|old lot, poor supplier| CF[Clerk fund buys below guide,<br/>daily cap]
-  L -->|stock far above target| FG[Flood guard trims slowly]
-  B[Bots buy food, tools, kit,<br/>teleports, tolls] -->|coins leave the game| X((sink))
-  CW[CoinWatch] -. alarm if the money supply<br/>drops too fast .-> L
+  G["Gatherer banks a haul"] --> D{"buyer within reach?"}
+  D -- artisan nearby --> S["Split: artisan takes it,<br/>owes a share of the product"]
+  D -- a bot wants it --> C["Callout: bot buyer pays<br/>near the guide price"]
+  D -- player haggles --> H["Deal at or above 96 percent,<br/>counter, or final offer"]
+  D -- nobody --> L["Ledger: Exchange stock"]
+  L -->|bought| CR["Wallet credits the supplier"]
+  L -->|"old lot, poor supplier"| CF["Clerk fund buys below guide,<br/>daily cap"]
+  L -->|stock far above target| FG["Flood guard trims slowly"]
+  B["Bots buy food, tools, kit,<br/>teleports, tolls"] -->|coins leave the game| X(("sink"))
+  CW["CoinWatch"] -. "alarm if the money supply<br/>drops too fast" .-> L
 ```
 
 The rest of the pictures (job choice, the tick model, chat and haggling, pathing and rescue, the

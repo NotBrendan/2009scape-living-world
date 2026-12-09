@@ -46,8 +46,8 @@ The second test first failed a check on trips ending badly. The cause was two bo
 a full bank and a full pack, a separate fault that also showed in the flag-off world (see
 [full-bank-stuck-bots.md](full-bank-stuck-bots.md)). With those ends set aside it passed.
 
-Both tests passed and the switch was cleared to go live. It counts as a money change, so it
-waits for a restart of its own; it was not yet switched on when these pages were written. If
+Both tests passed; it has not been switched on yet. It counts as a money change, so it
+waits for a restart of its own. If
 `bots.thieve.tripPicks` is in `deployment/recommended-flags.txt` in your copy, it is on.
 
 **A related idea we dropped.** Valuing guard pockets higher (`bots.thieve.guards`) was parked

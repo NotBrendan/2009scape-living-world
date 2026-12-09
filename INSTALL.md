@@ -124,9 +124,9 @@ All switches are `-D` system properties on the `java` command line. The defaults
 
 The newer behaviour (names starting `bots.`, `artisans.`, `clerk.`, `coinwatch.`, `market.`, `nav.`
 or `quest.`) is all off by default.
-[deployment/recommended-flags.txt](deployment/recommended-flags.txt) lists the 187 recommended
+[deployment/recommended-flags.txt](deployment/recommended-flags.txt) lists the 190 recommended
 switches in two parts: 38 base switches the rest build on (for example `reach`, `bots.slayer` and
-the quest fixes) and 149 feature switches. Pass them as a set, because many build on each other.
+the quest fixes) and 152 feature switches. Pass them as a set, because many build on each other.
 On Linux or macOS:
 
 ```bash

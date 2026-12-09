@@ -10,8 +10,11 @@ trip starts, up from 17%.
 
 ## Fix list (start here)
 
-1. Built, passed two tests on two different rosters, and was cleared to go live at a restart on
-   the last working day. How it behaved live is not recorded on this page.
+1. Built, passed two tests on two different rosters, and went live at a restart on the last
+   working day. It was switched off again about three hours later because it overshot. The
+   Defence share of stance picks read 60% and 59% at two hourly reads, against a planned 25
+   to 35%. Attack plus Strength fell to 41%. Those were the switch-off limits set before it
+   shipped, so it came off as planned, not because of a fault.
 2. The test proves catch-up on a seeded roster. It does not prove the steady 28 to 30% share.
    That needs a read in the live world.
 
@@ -52,7 +55,8 @@ Defence share of fights was about 80 percent with the flag on against about 23 p
 and it was cleared to go live. What is still open is that the test answers a narrower question
 than the goal. Seeding every bot at a gap of 9 shows the rule fires and
 Defence gains. It cannot show what share the mixed live population settles at. That takes a
-day in the live world, and there was no day left.
+day in the live world. It got three hours: the live population, which is not seeded at a gap
+of 9, swung far past the target, so the trigger is too eager at the default gap.
 
 ## What to try next
 
@@ -60,7 +64,8 @@ day in the live world, and there was no day left.
    third, the pass rule was: Defence share with the flag on at least 5 points over flag off, and
    the rule fires at least 10 times.
 2. Save a baseline from the live world first: stance counts, deaths and kills for one day.
-3. Turn the flag on at a restart (it was cleared to go live). Read the hourly line from `W181DefCatch` (fields defCatch,
+3. Make the trigger less eager first: a larger gap (7 to 8) or a cap on the Defence share (about
+   35%). Then turn the flag on at a restart. Read the hourly line from `W181DefCatch` (fields defCatch,
    gap, stanceAtt, stanceStr, stanceDef, defShare) at six hours and at one day.
 4. Tune with the gap knob. Share under 20% after a day: lower the gap to 4. Share over 35%:
    raise it to 6 or 7.

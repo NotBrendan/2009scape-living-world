@@ -25,11 +25,14 @@ The gear ladder had two early failures that were not its fault: each time one ri
 out of one world's count, which moved that world's coin total by more than 100,000. Then a
 money-safety gate was changed so that a rich bot's own purse sets the allowed spend. After that
 the ladder passed two tests and was cleared to go live, on its own, at a later restart on the
-last working day. How it behaved live is not recorded on this page.
+last working day. It did not ship. That afternoon another switch overshot and was turned off,
+and the rule for the day was that any switch-off stops further ships. The ladder went back to
+testing and never ran live.
 
 ## Why it is not done
 
-The ladder is cleared to go live. The master floor is parked after its third test. If
+The ladder passed twice but never went live (see above); ship it alone at a restart with a
+watcher for the first hours of coins. The master floor is parked after its third test. If
 `bots.slayer.ladder` is in `deployment/recommended-flags.txt` in your copy, that one is done.
 
 ## What to try next

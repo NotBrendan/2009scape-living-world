@@ -47,7 +47,8 @@ scenes.greetGuard
 scenes.greetPersist
 scenes.rescueEar
 #
-# Part 2: feature switches (149). Each passed paired on/off test runs before it was added here.
+# Part 2: feature switches (152). Each passed paired on/off test runs before it was added here.
+artisans.a1.cook
 artisans.a1.craft
 artisans.a1.herb
 artisans.arrowFix
@@ -107,9 +108,11 @@ bots.fletch.arrows
 bots.fletch.own
 bots.fm.moreSpots
 bots.herb.potions
+bots.herb.questFloor
 bots.hunt.reachGate
 bots.hunter
 bots.hunter.chins
+bots.hunter.watchFix
 bots.jobLevelFloor
 bots.jobShare
 bots.kara.dockWalk
